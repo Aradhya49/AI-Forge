@@ -19,7 +19,7 @@ function PanelHeader({ title, description, action }: { title: string; descriptio
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
-      {action ?? <SampleBadge />}
+      {action}
     </CardHeader>
   );
 }

@@ -1,10 +1,7 @@
-import type { Project } from "./project";
+import type { Project, ProjectStatus, SdlcMethodology } from "./project";
 
-/**
- * Frontend-only view models for the Phase 1A dashboard.
- * The backend contract for approvals and agent activity is NOT defined yet.
- */
-export type ApprovalKind = "Requirements" | "Architecture" | "Test plan" | "Release";
+export type ApprovalKind =
+  "Requirements" | "Architecture" | "Test plan" | "Release";
 
 export interface PendingApproval {
   id: string;
@@ -30,4 +27,16 @@ export interface DashboardData {
   projects: Project[];
   approvals: PendingApproval[];
   activity: AgentActivityItem[];
+}
+
+export interface DashboardStats {
+  totalProjects: number;
+  activeProjects: number;
+  byStatus: Record<ProjectStatus, number>;
+  byMethodology: Record<SdlcMethodology, number>;
+  methodologiesInUse: SdlcMethodology[];
+}
+
+export interface DashboardResponse extends DashboardData {
+  stats: DashboardStats;
 }

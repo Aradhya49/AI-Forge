@@ -2,6 +2,7 @@ import type {
   ApiResponse,
   AuthResponse,
   CreateProjectInput,
+  DashboardResponse,
   LoginInput,
   Paginated,
   Project,
@@ -131,6 +132,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 /** Centralised, typed API surface. Contracts are documented in API_CONTRACT.md. */
 export const api = {
+    dashboard: {
+    get: () => request<DashboardResponse>("/dashboard"),
+  },
   auth: {
     login: (input: LoginInput) => request<AuthResponse>("/auth/login", { method: "POST", body: input, auth: false }),
     register: (input: RegisterInput) =>
