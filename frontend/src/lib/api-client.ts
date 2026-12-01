@@ -1,0 +1,151 @@
+import type {
+  ApiResponse,
+  AuthResponse,
+  CreateProjectInput,
+  LoginInput,
+  Paginated,
+  Project,
+  RegisterInput,
+  UpdateProjectInput,
+  User,
+} from "@/types";
+
+/** Base URL of the Express API, e.g. http://localhost:5000/api */
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api").replace(/\/+$/, "");
+
+const TOKEN_KEY = "aiforge.token";
+export const UNAUTHORIZED_EVENT = "aiforge:unauthorized";
+
+/**
+ * JWT storage. localStorage is used for the prototype. For production hardening,
+ * prefer an httpOnly, Secure, SameSite cookie issued by the backend.
+ */
+export const tokenStorage = {
+  get(): string | null {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(token: string) {
+    try {
+      window.localStorage.setItem(TOKEN_KEY, token);
+    } catch {
+      /* storage unavailable */
+    }
+  },
+  clear() {
+    try {
+      window.localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  },
+};
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: Record<string, string[]>;
+
+  constructor(message: string, status: number, code: string, details?: Record<string, string[]>) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+
+  get isNetworkError() {
+    return this.code === "NETWORK_ERROR";
+  }
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  /** Attach the JWT as a Bearer token. Defaults to true. */
+  auth?: boolean;
+  signal?: AbortSignal;
+  query?: Record<string, string | number | undefined>;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = "GET", body, auth = true, signal, query } = options;
+
+  const url = new URL(`${API_BASE_URL}${path}`, typeof window !== "undefined" ? window.location.origin : "http://localhost");
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+  }
+
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (auth) {
+    const token = tokenStorage.get();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError(
+      "Cannot reach the AI-Forge server. Check that the backend is running and NEXT_PUBLIC_API_URL is correct.",
+      0,
+      "NETWORK_ERROR",
+    );
+  }
+
+  let payload: ApiResponse<T> | null = null;
+  try {
+    payload = (await response.json()) as ApiResponse<T>;
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok || !payload || payload.success === false) {
+    const failure = payload && payload.success === false ? payload.error : undefined;
+    if (response.status === 401 && auth && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw new ApiError(
+      failure?.message ?? `Request failed with status ${response.status}.`,
+      response.status,
+      failure?.code ?? "UNKNOWN_ERROR",
+      failure?.details,
+    );
+  }
+
+  return payload.data;
+}
+
+/** Centralised, typed API surface. Contracts are documented in API_CONTRACT.md. */
+export const api = {
+  auth: {
+    login: (input: LoginInput) => request<AuthResponse>("/auth/login", { method: "POST", body: input, auth: false }),
+    register: (input: RegisterInput) =>
+      request<AuthResponse>("/auth/register", { method: "POST", body: input, auth: false }),
+    forgotPassword: (email: string) =>
+      request<{ message: string }>("/auth/forgot-password", { method: "POST", body: { email }, auth: false }),
+    me: () => request<User>("/auth/me"),
+  },
+  projects: {
+    list: (query?: { page?: number; pageSize?: number; status?: string }) =>
+      request<Paginated<Project>>("/projects", { query }),
+    get: (id: string) => request<Project>(`/projects/${encodeURIComponent(id)}`),
+    create: (input: CreateProjectInput) => request<Project>("/projects", { method: "POST", body: input }),
+    update: (id: string, input: UpdateProjectInput) =>
+      request<Project>(`/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: input }),
+    remove: (id: string) => request<{ id: string }>(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  },
+};

@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Build files
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Logs and archives
+*.log
+*.zip
+
+# Testing
+coverage/
+test-results/
+playwright-report/
+
+# IDE and system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
