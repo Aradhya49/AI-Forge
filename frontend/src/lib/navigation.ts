@@ -81,7 +81,7 @@ export const navGroups: NavGroup[] = [
       item("Change Impact Analysis", "change-impact", GitCompare, "What-if analysis of how a requirement change propagates through artifacts.", [
         "Graph-based impact sets for proposed changes",
         "Impact review before a change is accepted",
-      ]),
+      ], true), // Phase 5B.4: implemented
       item("Consistency Monitor", "consistency-monitor", ListChecks, "Continuous checks for requirement drift and inconsistencies between artifacts.", [
         "Drift and contradiction detection",
         "Consistency findings and resolution tracking",

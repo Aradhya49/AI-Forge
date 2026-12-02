@@ -1,5 +1,6 @@
 import { API_BASE_URL, ApiError, UNAUTHORIZED_EVENT, tokenStorage } from "@/lib/api-client";
 import type { ApiResponse } from "@/types";
+import type { ChangeImpactResult, RequirementsComparison } from "@/types/change-impact";
 import type { ImpactResult, SyncReport, TraceCoverage, TraceGraph, TraceNodeDetail, TraceScope, TraceSyncStatus } from "@/types/traceability";
 
 /** Small request helper (same auth + error handling as the other feature clients); keeps api-client.ts untouched. */
@@ -37,4 +38,10 @@ export const traceabilityApi = {
   node: (projectId: string, nodeKey: string) => request<TraceNodeDetail>(`${base(projectId)}/node?nodeKey=${encodeURIComponent(nodeKey)}`),
   impact: (projectId: string, nodeKey: string, scope: TraceScope) => request<ImpactResult>(`${base(projectId)}/impact?nodeKey=${encodeURIComponent(nodeKey)}&scope=${scope}`),
   coverage: (projectId: string, scope: TraceScope) => request<TraceCoverage>(`${base(projectId)}/coverage?scope=${scope}`),
+  compareRequirements: (projectId: string, from: number, to: number) =>
+    request<RequirementsComparison>(`/projects/${encodeURIComponent(projectId)}/requirements/compare?from=${from}&to=${to}`),
+  changeImpact: (projectId: string, from: number, to: number, requirementId?: string) =>
+    request<ChangeImpactResult>(`${base(projectId)}/change-impact?from=${from}&to=${to}${requirementId ? `&requirementId=${encodeURIComponent(requirementId)}` : ""}`),
+  whatIf: (projectId: string, requirementIds: string[], changeType: "modified" | "removed") =>
+    request<ChangeImpactResult>(`${base(projectId)}/what-if`, { method: "POST", json: { requirementIds, changeType } }),
 };
