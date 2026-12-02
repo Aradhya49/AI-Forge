@@ -86,10 +86,10 @@ export const navGroups: NavGroup[] = [
         "Drift and contradiction detection",
         "Consistency findings and resolution tracking",
       ]),
-      item("Engineering Intelligence", "engineering-intelligence", BarChart3, "Effort estimation and defect prediction from project data.", [
+      item("Engineering Intelligence", "engineering-intelligence", BarChart3, "Effort estimation, defect prediction and project risk assessment.", [
         "ML-based effort estimation",
         "ML-based defect prediction",
-      ]),
+      ], true), // Phase 6B.2: ML Intelligence dashboard
     ],
   },
   {

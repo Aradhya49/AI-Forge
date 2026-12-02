@@ -40,4 +40,5 @@ router.get('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>s
 router.post('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>sendSuccess(res,await workflow.mutate(req.user,req.params.id,req.body))));
 router.use(require('./agent.routes'));
 router.use(require('./knowledge.routes')); // Phase 4: knowledge base / RAG
+router.use(require("./ml.routes")); // Phase 6B: ML Intelligence
 module.exports = router;
