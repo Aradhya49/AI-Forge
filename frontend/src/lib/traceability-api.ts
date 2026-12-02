@@ -1,5 +1,6 @@
 import { API_BASE_URL, ApiError, UNAUTHORIZED_EVENT, tokenStorage } from "@/lib/api-client";
 import type { ApiResponse } from "@/types";
+import type { ConsistencyResult } from "@/types/consistency";
 import type { ChangeImpactResult, RequirementsComparison } from "@/types/change-impact";
 import type { ImpactResult, SyncReport, TraceCoverage, TraceGraph, TraceNodeDetail, TraceScope, TraceSyncStatus } from "@/types/traceability";
 
@@ -42,6 +43,7 @@ export const traceabilityApi = {
     request<RequirementsComparison>(`/projects/${encodeURIComponent(projectId)}/requirements/compare?from=${from}&to=${to}`),
   changeImpact: (projectId: string, from: number, to: number, requirementId?: string) =>
     request<ChangeImpactResult>(`${base(projectId)}/change-impact?from=${from}&to=${to}${requirementId ? `&requirementId=${encodeURIComponent(requirementId)}` : ""}`),
+  consistency: (projectId: string) => request<ConsistencyResult>(`${base(projectId)}/consistency`),
   whatIf: (projectId: string, requirementIds: string[], changeType: "modified" | "removed") =>
     request<ChangeImpactResult>(`${base(projectId)}/what-if`, { method: "POST", json: { requirementIds, changeType } }),
 };

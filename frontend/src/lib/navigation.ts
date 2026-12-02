@@ -85,7 +85,7 @@ export const navGroups: NavGroup[] = [
       item("Consistency Monitor", "consistency-monitor", ListChecks, "Continuous checks for requirement drift and inconsistencies between artifacts.", [
         "Drift and contradiction detection",
         "Consistency findings and resolution tracking",
-      ]),
+      ], true), // Phase 5B.5: implemented
       item("Engineering Intelligence", "engineering-intelligence", BarChart3, "Effort estimation, defect prediction and project risk assessment.", [
    "ML-based effort estimation",
    "ML-based defect prediction",
