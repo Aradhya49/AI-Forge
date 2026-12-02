@@ -1,0 +1,64 @@
+{
+    "dataset": "Deep-SE",
+    "records": 23313,
+    "split_method": "Project-disjoint holdout",
+    "random_state": 42,
+    "training_records": 13878,
+    "validation_records": 2770,
+    "test_records": 6665,
+    "training_projects": [
+        "clover",
+        "datamanagement",
+        "jirasoftware",
+        "mesos",
+        "moodle",
+        "mule",
+        "mulestudio",
+        "springxd",
+        "usergrid"
+    ],
+    "validation_projects": [
+        "bamboo",
+        "talenddataquality",
+        "talendesb"
+    ],
+    "test_projects": [
+        "appceleratorstudio",
+        "aptanastudio",
+        "duracloud",
+        "titanium"
+    ],
+    "validation_results": {
+        "Median Baseline": {
+            "MAE": 2.6116,
+            "RMSE": 4.4203,
+            "R2": -0.0641
+        },
+        "Ridge Regression": {
+            "MAE": 3.9524,
+            "RMSE": 4.9307,
+            "R2": -0.324
+        },
+        "Linear SVR": {
+            "MAE": 2.7807,
+            "RMSE": 4.183,
+            "R2": 0.0471
+        },
+        "SGD Regressor": {
+            "MAE": 2.9756,
+            "RMSE": 5.1582,
+            "R2": -0.4491
+        }
+    },
+    "selected_model": "Median Baseline",
+    "test_results": {
+        "MAE": 3.4089,
+        "RMSE": 5.3284,
+        "R2": -0.3856
+    },
+    "test_median_baseline": {
+        "MAE": 3.4089,
+        "RMSE": 5.3284,
+        "R2": -0.3856
+    }
+}

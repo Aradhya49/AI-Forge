@@ -1,0 +1,146 @@
+{
+    "dataset": "NASA PROMISE JM1",
+    "original_records": 13204,
+    "duplicates_removed": 4296,
+    "conflicting_rows_removed": 176,
+    "clean_records": 8732,
+    "training_records": 5238,
+    "validation_records": 1747,
+    "test_records": 1747,
+    "features": [
+        "loc",
+        "v(g)",
+        "ev(g)",
+        "iv(g)",
+        "n",
+        "v",
+        "l",
+        "d",
+        "i",
+        "e",
+        "b",
+        "t",
+        "lOCode",
+        "lOComment",
+        "lOBlank",
+        "locCodeAndComment",
+        "uniq_Op",
+        "uniq_Opnd",
+        "total_Op",
+        "total_Opnd",
+        "branchCount"
+    ],
+    "random_state": 42,
+    "selection_metric": "validation F1",
+    "validation_results": {
+        "Majority Baseline": {
+            "accuracy": 0.7808,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "average_precision": 0.2192,
+            "confusion_matrix": [
+                [
+                    1364,
+                    0
+                ],
+                [
+                    383,
+                    0
+                ]
+            ]
+        },
+        "Logistic Regression": {
+            "accuracy": 0.7023,
+            "precision": 0.3813,
+            "recall": 0.5744,
+            "f1": 0.4583,
+            "roc_auc": 0.6994,
+            "average_precision": 0.4416,
+            "confusion_matrix": [
+                [
+                    1007,
+                    357
+                ],
+                [
+                    163,
+                    220
+                ]
+            ]
+        },
+        "Random Forest": {
+            "accuracy": 0.7355,
+            "precision": 0.4259,
+            "recall": 0.5927,
+            "f1": 0.4956,
+            "roc_auc": 0.7271,
+            "average_precision": 0.4504,
+            "confusion_matrix": [
+                [
+                    1058,
+                    306
+                ],
+                [
+                    156,
+                    227
+                ]
+            ]
+        },
+        "Gradient Boosting": {
+            "accuracy": 0.7201,
+            "precision": 0.4026,
+            "recall": 0.5718,
+            "f1": 0.4725,
+            "roc_auc": 0.7163,
+            "average_precision": 0.4349,
+            "confusion_matrix": [
+                [
+                    1039,
+                    325
+                ],
+                [
+                    164,
+                    219
+                ]
+            ]
+        }
+    },
+    "selected_model": "Random Forest",
+    "test_results": {
+        "accuracy": 0.7224,
+        "precision": 0.3976,
+        "recall": 0.517,
+        "f1": 0.4495,
+        "roc_auc": 0.7108,
+        "average_precision": 0.4469,
+        "confusion_matrix": [
+            [
+                1064,
+                300
+            ],
+            [
+                185,
+                198
+            ]
+        ]
+    },
+    "test_baseline": {
+        "accuracy": 0.7808,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.5,
+        "average_precision": 0.2192,
+        "confusion_matrix": [
+            [
+                1364,
+                0
+            ],
+            [
+                383,
+                0
+            ]
+        ]
+    }
+}
