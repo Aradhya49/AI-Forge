@@ -130,8 +130,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return payload.data;
 }
 
+import type { Workflow } from "@/types/workflow";
+
 /** Centralised, typed API surface. Contracts are documented in API_CONTRACT.md. */
 export const api = {
+  workflow: {
+    get: (id:string) => request<Workflow|null>(`/projects/${encodeURIComponent(id)}/workflow`),
+    mutate: (id:string, body:{action:string;phaseId?:string;revision?:number;custom?:string[]}) => request<Workflow>(`/projects/${encodeURIComponent(id)}/workflow`, {method:'POST',body}),
+  },
     dashboard: {
     get: () => request<DashboardResponse>("/dashboard"),
   },

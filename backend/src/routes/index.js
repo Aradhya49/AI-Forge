@@ -34,4 +34,8 @@ router.get("/projects/:id", requireAuth, projectController.get);
 router.patch("/projects/:id", requireAuth, projectController.update);
 router.delete("/projects/:id", requireAuth, projectController.remove);
 
+const workflow = require('../services/workflow.service');
+const asyncHandler = require('../utils/asyncHandler');
+router.get('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>sendSuccess(res,await workflow.get(req.user,req.params.id))));
+router.post('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>sendSuccess(res,await workflow.mutate(req.user,req.params.id,req.body))));
 module.exports = router;

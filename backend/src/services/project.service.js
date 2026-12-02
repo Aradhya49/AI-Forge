@@ -62,6 +62,7 @@ async function get(user, id) {
 
 async function update(user, id, changes) {
   const project = await loadManageable(id, user);
+  if (changes.methodology && changes.methodology !== project.methodology && project.workflow) throw ApiError.conflict("Methodology cannot change after workflow initialization. Create a new project to use another methodology.");
   project.set(changes);
   await project.save();
   return toProjectDTO(project);
@@ -73,4 +74,4 @@ async function remove(user, id) {
   return { id: String(project._id) };
 }
 
-module.exports = { list, create, get, update, remove, accessFilter };
+module.exports = { list, create, get, update, remove, accessFilter, loadReadable, loadManageable };

@@ -55,7 +55,7 @@ export const navGroups: NavGroup[] = [
       item("SDLC Workspace", "sdlc-workspace", Workflow, "Methodology-aware phases, tasks and approval gates for a project.", [
         "Agile/Scrum, Waterfall, V-Model, Spiral, Iterative, Incremental and Hybrid workflows",
         "Phase gates and human approvals",
-      ]),
+      ], true),
     ],
   },
   {

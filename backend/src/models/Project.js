@@ -15,6 +15,7 @@ const projectSchema = new mongoose.Schema(
     status: { type: String, enum: PROJECT_STATUSES, default: "planning" },
     ownerId: { type: ObjectId, ref: "User", required: true },
     memberIds: { type: [{ type: ObjectId, ref: "User" }], default: [] },
+    workflow: { type: mongoose.Schema.Types.Mixed, default: undefined },
     currentPhase: { type: String, trim: true, maxlength: 120 },
   },
   { timestamps: true },
