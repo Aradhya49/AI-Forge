@@ -1,8 +1,51 @@
 # AI-Forge Development Status
 
-Last updated: Phase 2A code delivered (backend). Self-contained; read PROJECT_CONTEXT.md for the vision and API_CONTRACT.md for the API. Frontend (Phase 1A) details are preserved below.
+Last updated: **Phase 3A delivered** (AI agent foundation + Requirements Analysis Agent). Self-contained; read PROJECT_CONTEXT.md for the vision and API_CONTRACT.md for the API. Earlier phases are preserved below.
 
-## Phase 2A: backend (this phase)
+## Phase 3A: AI agent foundation and Requirements Analysis Agent
+
+### Implemented
+
+- **LLM service** (`backend/src/services/llm/`): Groq via built-in `fetch`; model, base URL, timeout, max tokens and temperature from env; key only from `GROQ_API_KEY` (never returned by any endpoint); request timeout with `AbortController`; HTTP status mapping to clear error codes (auth, rate limit, provider error, empty/truncated response, network, timeout); JSON extraction (handles fenced output); caller-supplied schema validation with **one automatic repair retry**; no mock fallback.
+- **Agent foundation**: `BaseAgent` contract, registry, context builder with RAG and orchestration seams (empty for now), execution service, `AgentExecution` model (project, agent type, phase, cycle, status, input, output, error, timestamps, duration, provider/model, prompt version, reserved orchestration fields). Ownership enforced (owner/admin run, edit, approve; members read). Duplicate concurrent runs rejected with 409 (explicit check + partial unique index). Stale `running` records from a crashed server are failed automatically.
+- **Requirements Analysis Agent**: uses the project's methodology and current workflow phase; runs only in a requirements-related, **active** phase; produces objectives, functional and non-functional requirements, user stories, acceptance criteria, assumptions, constraints, risks, ambiguities, clarification questions and MoSCoW priorities. Output is validated and server-numbered (FR-001, NFR-001, US-001, AC-001, ...; ids continue across versions and are never reused). Stored as immutable `RequirementSet` versions, always `draft`; people can edit (new version) and approve explicitly.
+- **Frontend**: functional AI Agent Studio (`/agent-studio`): provider-status banner, project and phase selection, editable description and extra input, run with polling, loading/success/failure/empty states, version selector, read-only viewer, full editor, approve button, run history. SDLC Workspace shows a "Requirements agent" shortcut and the latest requirements status on requirements phases. Dashboard shows real agent activity (including failed runs) and pending approvals (draft requirements) when they exist, empty states otherwise. Existing design, themes and navigation preserved.
+- Docs: API_CONTRACT.md (Phase 3A and workflow sections), PROJECT_CONTEXT.md (agent architecture), this file, `backend/README.md`, `backend/.env.example`.
+
+### Verification actually performed (Phase 3A)
+
+Sandbox: Node 22.23.5. No MongoDB server and no Groq access were available.
+
+- `backend`: `npm install` OK. `npm test`: **68 tests, 51 passed, 0 failed, 17 skipped.** The 17 skipped are the MongoDB-only suites (`integration.test.js`: 15, `agent-mongo.integration.test.js`: 2) that need `MONGODB_TEST_URI`. The 51 passed are the previous 19 plus 32 new:
+  - `tests/agent-llm-schema.test.js` (13): Groq provider request shape, missing key, timeout, 401/429/5xx/network/empty/truncated mapping, no key leakage; `generateJson` parsing, repair retry, persistent failure, provider errors propagate; requirements validation (id renumbering, counters, references, enums, rejections, edit-mode id rules).
+  - `tests/agent-api.test.js` (19): HTTP tests of the real Express app with in-memory storage and a fake LLM provider: auth required on all endpoints; ownership (stranger 403, member read-only, admin allowed); cross-project execution leak 404; input/phase/workflow validation; missing provider 503 with no record; successful run creating a draft; prompt content; concurrent duplicate 409; stale-run recovery; provider failure and invalid-output handling (nothing saved); repair success; error sanitising; edit/versioning/approval rules; real dashboard activity and approvals.
+- `frontend`: `npx tsc --noEmit` clean; `npx next lint` no warnings or errors; `npx next build` succeeded (20 static pages, `/agent-studio` included).
+- Browser smoke test (Playwright/Chromium) of the real built UI against the real Express app with in-memory storage and a canned LLM response: dashboard empty state, SDLC Workspace shortcut, run with loading state, draft view, edit and save, server validation error display, approve, dashboard activity, dark mode and 390 px mobile layout without horizontal overflow, no unexpected console errors. This harness is **not** part of the delivered project.
+
+### NOT verified (important)
+
+- **No real Groq call has ever been made.** Request format follows Groq's documented OpenAI-compatible API; real-model output quality, latency, rate limits, and the default model name `llama-3.3-70b-versatile` still being available on your account are unverified. If Groq returns a model error, change `GROQ_MODEL` in `backend/.env`.
+- **No real MongoDB.** Index creation (including the partial unique index), the aggregation for dashboard approvals, unique-version races and Mongoose casting are unexecuted. Run `tests/agent-mongo.integration.test.js` and the manual steps in `backend/README.md`.
+- The Phase 2A/2B MongoDB-dependent flows remain unverified, as before.
+- No real multi-user concurrency or load testing; no accessibility audit; Windows commands were not run on Windows.
+
+### Known limitations / decisions
+
+- Agent runs are background tasks inside the API process (no job queue). A server restart mid-run leaves the run `running` until it is auto-failed as `AGENT_INTERRUPTED` on the next start attempt after the stale window (about 4 minutes with defaults).
+- A regeneration creates a new draft version with new ids that continue after the highest existing id; it does not diff or merge with earlier requirements (change-impact analysis is later work).
+- Approving requirements does not move the SDLC phase gate; the gate is approved separately in the SDLC Workspace.
+- Only owner/admin can run/edit/approve; project members are read-only (no member-management API yet).
+- Only the Groq provider is implemented. The agent cannot start while the workflow is uninitialized or the phase is not active (by design).
+- Dashboard approvals list requirements drafts only (workflow-gate approvals are not included).
+- The older copies of docs in `frontend/` are stale; the root files are authoritative.
+
+### Not implemented (out of scope for 3A)
+
+Other agents, orchestration, RAG/knowledge base, ML, traceability graph, change-impact analysis, consistency monitor, DevOps.
+
+---
+
+## Phase 2A: backend (previous phase)
 
 ### Implemented
 

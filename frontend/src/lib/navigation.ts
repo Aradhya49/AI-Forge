@@ -64,7 +64,7 @@ export const navGroups: NavGroup[] = [
       item("AI Agent Studio", "agent-studio", Bot, "Configure and monitor the specialised agents that work on a project.", [
         "Requirements, planning, architecture, coding, testing, security, documentation, DevOps and review agents",
         "Multi-agent orchestration runs and history",
-      ]),
+      ], true),
       item("Knowledge Base", "knowledge-base", BookOpen, "Project-specific documents and decisions that ground the agents.", [
         "Document ingestion and retrieval (RAG)",
         "Persistent project knowledge",

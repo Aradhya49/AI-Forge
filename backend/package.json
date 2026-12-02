@@ -1,7 +1,7 @@
 {
   "name": "ai-forge-backend",
-  "version": "0.2.0",
-  "description": "AI-Forge Phase 2A backend: Express, MongoDB (Mongoose), JWT auth, projects and dashboard APIs",
+  "version": "0.3.0",
+  "description": "AI-Forge backend: Express, MongoDB (Mongoose), JWT auth, projects, SDLC workflow, dashboard, and Phase 3A agent foundation (Groq LLM, Requirements Analysis Agent)",
   "main": "src/server.js",
   "private": true,
   "engines": {

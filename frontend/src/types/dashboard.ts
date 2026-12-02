@@ -10,9 +10,11 @@ export interface PendingApproval {
   projectName: string;
   requestedBy: string;
   requestedAtLabel: string;
+  /** Present for items backed by a project artifact (Phase 3A). */
+  projectId?: string;
 }
 
-export type AgentRunStatus = "running" | "completed" | "waiting";
+export type AgentRunStatus = "running" | "completed" | "waiting" | "failed";
 
 export interface AgentActivityItem {
   id: string;

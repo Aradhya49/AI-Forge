@@ -16,7 +16,9 @@ async function connectDB(uri = config.mongodbUri) {
     // Load models so their indexes (unique email, project lookups) are built before serving traffic.
     const User = require("../models/User");
     const Project = require("../models/Project");
-    await Promise.all([User.init(), Project.init()]);
+    const AgentExecution = require("../models/AgentExecution");
+    const RequirementSet = require("../models/RequirementSet");
+    await Promise.all([User.init(), Project.init(), AgentExecution.init(), RequirementSet.init()]);
   } catch (error) {
     const safe = String(error && error.message ? error.message : error).split(uri).join("<redacted-uri>");
     const wrapped = new Error(`MongoDB connection failed: ${safe}`);

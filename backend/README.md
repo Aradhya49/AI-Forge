@@ -1,4 +1,4 @@
-# AI-Forge Backend (Phase 2A)
+# AI-Forge Backend (Phase 2A + 3A)
 
 Express + MongoDB (Mongoose) API for AI-Forge: JWT authentication, project management and a dashboard endpoint. It implements the contract in `../API_CONTRACT.md` and is what `frontend/src/lib/api-client.ts` talks to.
 
@@ -12,15 +12,17 @@ Express + MongoDB (Mongoose) API for AI-Forge: JWT authentication, project manag
 backend/
   src/
     config/       env.js (validated env), db.js (Atlas connection), constants.js (roles, methodologies, statuses)
-    models/       User.js, Project.js
+    models/       User.js, Project.js, AgentExecution.js, RequirementSet.js
     controllers/  thin HTTP handlers (auth, project, dashboard)
-    services/     business logic and DB access (auth, project, dashboard)
+    services/     business logic and DB access (auth, project, workflow, dashboard)
+      llm/        reusable LLM service + Groq provider (Phase 3A)
+      agents/     agent framework, execution service, requirements agent (Phase 3A)
     routes/       index.js (all routes under /api)
     middleware/   auth.js (JWT), rateLimit.js, errorHandler.js
     utils/        ApiError, asyncHandler, response envelopes, serializers, validators
     app.js        Express app factory (helmet, CORS, JSON, routes, errors)
     server.js     connects to MongoDB, then listens
-  tests/          offline.test.js (no DB), integration.test.js (needs a real MongoDB)
+  tests/          offline, workflow, agent-llm-schema, agent-api (no DB, mocked LLM); integration + agent-mongo.integration (need a real MongoDB)
 ```
 
 ## Setup (Windows PowerShell)
@@ -147,12 +149,19 @@ All responses use `{ "success": true, "data": ... }` or `{ "success": false, "er
 | POST | `/api/auth/login` | no | 200; generic 401 |
 | POST | `/api/auth/forgot-password` | no | Always 200 for valid email format |
 | GET | `/api/auth/me` | yes | |
-| GET | `/api/dashboard` | yes | Real stats; empty approvals/activity |
+| GET | `/api/dashboard` | yes | Real stats; agent activity and pending approvals (empty until agents run) |
 | GET | `/api/projects` | yes | `page`, `pageSize` (max 100), `status` |
 | POST | `/api/projects` | yes | |
 | GET | `/api/projects/:id` | yes | 404 missing/invalid id, 403 no access |
 | PATCH | `/api/projects/:id` | yes | Owner or admin |
 | DELETE | `/api/projects/:id` | yes | Owner or admin |
+| GET / POST | `/api/projects/:id/workflow` | yes | SDLC workflow (Phase 2B) |
+| GET | `/api/agents` | yes | Agent list and LLM status (no secrets) |
+| POST | `/api/projects/:id/agent-executions` | yes | Start an agent run; 202 `running`, poll the execution |
+| GET | `/api/projects/:id/agent-executions[/:executionId]` | yes | History / one execution |
+| GET | `/api/projects/:id/requirements[/versions/:version]` | yes | Latest, approved and all versions |
+| PUT | `/api/projects/:id/requirements` | yes | Edit = new draft version |
+| POST | `/api/projects/:id/requirements/versions/:version/approve` | yes | Explicit human approval |
 
 ## Security notes
 
@@ -167,8 +176,34 @@ All responses use `{ "success": true, "data": ... }` or `{ "success": false, "er
 - **Forgot-password sends no email.** It generates a reset token, stores only its SHA-256 hash with a 1-hour expiry, and then discards the raw token. The response says plainly that no email was sent. There is no `POST /auth/reset-password` yet; adding it needs a mailer and a reset page.
 - No refresh tokens, email verification, account lockout, or token revocation list.
 - There is no API to add project members yet (`memberIds` exists in the schema and is honoured for read access).
-- Approvals and agent activity on the dashboard are always empty because those modules do not exist yet.
 - `tests/integration.test.js` exists but has **not been run** by the author; see "Tests".
+
+## AI agents (Phase 3A)
+
+Configuration (in `backend/.env`; see `.env.example`): `GROQ_API_KEY` (required to run agents), `GROQ_MODEL` (default `llama-3.3-70b-versatile`), optional `LLM_PROVIDER`, `GROQ_BASE_URL`, `LLM_TIMEOUT_MS` (60000), `LLM_MAX_OUTPUT_TOKENS` (6000), `LLM_TEMPERATURE` (0.2). The key is read only by the backend. Without it the server still starts; starting an agent returns `503 LLM_NOT_CONFIGURED`.
+
+Add or change the key in PowerShell (does not touch your other settings):
+
+```powershell
+cd backend
+Add-Content .env "`nGROQ_API_KEY=gsk_your_key_here"
+Add-Content .env "GROQ_MODEL=llama-3.3-70b-versatile"
+npm start
+```
+
+(If `GROQ_API_KEY=` is already present as an empty line from `.env.example`, edit that line in a text editor instead of appending a duplicate.)
+
+Manual API check after the server is running (replace `$token` with your login token and `$projectId` with a project id whose workflow is initialized and whose Requirements phase is **active**):
+
+```powershell
+$h = @{ Authorization = "Bearer $token" }
+Invoke-RestMethod http://localhost:5000/api/agents -Headers $h
+$body = @{ agentType = "requirements_analysis"; phaseId = "1-1"; input = @{ additionalInput = "Must work offline." } } | ConvertTo-Json -Depth 5
+$run = Invoke-RestMethod -Method Post "http://localhost:5000/api/projects/$projectId/agent-executions" -Headers $h -ContentType "application/json" -Body $body
+Start-Sleep 8
+Invoke-RestMethod "http://localhost:5000/api/projects/$projectId/agent-executions/$($run.data.id)" -Headers $h
+Invoke-RestMethod "http://localhost:5000/api/projects/$projectId/requirements" -Headers $h
+```
 
 ## Tests
 
@@ -177,6 +212,8 @@ npm test
 ```
 
 - `tests/offline.test.js` needs no database (routing, envelopes, validation, JWT middleware, CORS, helmet, serializers, schemas).
+- `tests/workflow.test.js`, `tests/agent-llm-schema.test.js` and `tests/agent-api.test.js` need no database or network. The agent tests run the real Express app, auth, authorization and services against an in-memory store with a **fake LLM that exists only in tests** (the injection hook refuses to run outside `NODE_ENV=test`).
+- `tests/agent-mongo.integration.test.js` checks the agent collections' indexes and queries on a real MongoDB (same `MONGODB_TEST_URI` rule as below).
 - `tests/integration.test.js` runs the full register/login/project/dashboard flow against a **real MongoDB** and is skipped unless `MONGODB_TEST_URI` is set. It **drops** the database in that URI when finished, and refuses to run unless the database name contains `test`:
 
 ```powershell

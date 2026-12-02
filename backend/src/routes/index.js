@@ -38,4 +38,5 @@ const workflow = require('../services/workflow.service');
 const asyncHandler = require('../utils/asyncHandler');
 router.get('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>sendSuccess(res,await workflow.get(req.user,req.params.id))));
 router.post('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>sendSuccess(res,await workflow.mutate(req.user,req.params.id,req.body))));
+router.use(require('./agent.routes'));
 module.exports = router;

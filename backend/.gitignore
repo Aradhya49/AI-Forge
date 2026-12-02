@@ -6,3 +6,5 @@ npm-debug.log*
 *.log
 coverage/
 .DS_Store
+# Python package files
+*.whl

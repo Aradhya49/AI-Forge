@@ -1,5 +1,6 @@
 const config = require("../config/env");
 const ApiError = require("../utils/ApiError");
+const { LlmError } = require("../services/llm/llm.error");
 const { sendFailure } = require("../utils/response");
 
 function notFoundHandler(req, res, next) {
@@ -12,6 +13,12 @@ function errorHandler(err, req, res, next) {
 
   if (err instanceof ApiError) {
     return sendFailure(res, err.status, err.code, err.message, err.details);
+  }
+
+  // LLM provider problems that surface synchronously (e.g. not configured)
+  if (err instanceof LlmError) {
+    const status = err.code === "LLM_NOT_CONFIGURED" ? 503 : 502;
+    return sendFailure(res, status, err.code, err.message);
   }
 
   // Body-parser errors

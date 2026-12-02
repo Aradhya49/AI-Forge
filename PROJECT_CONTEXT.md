@@ -58,7 +58,9 @@ Dashboard, Projects, SDLC Workspace, AI Agent Studio, Knowledge Base, Artifact T
 
 - **Phase 1A (done):** frontend foundation, landing, auth pages, dashboard, app shell, theme.
 - **Phase 2A (code delivered):** `backend/` Express + MongoDB: JWT auth, projects CRUD, dashboard endpoint, security middleware. Verified offline only; not yet run against a real MongoDB or the real frontend (see DEVELOPMENT_STATUS.md).
-- Later phases (not started): projects UI, adaptive SDLC methodology engine, FastAPI AI service, agents (LangGraph), RAG (Atlas Vector Search), versioned artifact graph, change impact, drift/consistency detection, ML estimation and defect prediction, testing/security/DevOps/release readiness, research evaluation.
+- **Phase 2B (present in the code):** projects UI, adaptive SDLC methodology engine (7 templates, phase dependencies, human approval gates, repeatable cycles, workflow history) in `backend/src/services/workflow.*` and `frontend/src/components/workspace`.
+- **Phase 3A (code delivered):** AI agent foundation and the Requirements Analysis Agent: Groq LLM service, persistent agent executions, versioned requirements artifacts with human review/approval, functional AI Agent Studio, dashboard activity/approvals. Verified with mocked-LLM automated tests and a browser smoke test against in-memory storage only; **never run against real Groq or real MongoDB** (see DEVELOPMENT_STATUS.md).
+- Later phases (not started): remaining agents, adaptive SDLC methodology engine, FastAPI AI service, agents (LangGraph), RAG (Atlas Vector Search), versioned artifact graph, change impact, drift/consistency detection, ML estimation and defect prediction, testing/security/DevOps/release readiness, research evaluation.
 
 ## Repository layout
 
@@ -76,6 +78,20 @@ AI-Forge/
 - Project documents are intentionally small now; methodology-specific state for the adaptive SDLC engine should be added as new fields/collections keyed by `projectId` and `methodology`, not by changing existing field names the frontend depends on.
 - API shape is governed by API_CONTRACT.md; the frontend types in `frontend/src/types` use identical identifiers (methodologies, statuses, roles). Change both together.
 - Responses use allow-list serializers (`backend/src/utils/serializers.js`); never return raw Mongoose documents.
+
+## Agent architecture (Phase 3A): extend, do not rewrite
+
+All under `backend/src/services/`:
+
+- `llm/` provider-neutral LLM layer. `llm.service.js` exposes `generateJson({messages, validate})` (timeout, JSON parsing, caller-supplied validation, one repair retry, meaningful `LlmError` codes). `groq.provider.js` is the only provider (OpenAI-compatible chat completions via built-in `fetch`; model from `GROQ_MODEL`). A new provider only needs `complete()` and `describe()`. Never mocks on failure; the test-only injection hook refuses to run unless `NODE_ENV=test`.
+- `agents/base.agent.js` is the agent contract (`isApplicablePhase`, `validateInput`, `execute`, `persist`); `agents/registry.js` registers agents (one line per new agent).
+- `agents/agent-execution.service.js` owns everything common to all agents: auth/ownership (`loadManageable`), workflow-phase checks, duplicate-run prevention (explicit check plus a partial unique index on running executions), persistent `AgentExecution` records, background run, failure capture, stale-run cleanup.
+- `agents/context.service.js` builds the agent context and is the seam for **RAG** (`registerKnowledgeProvider` feeds `ctx.knowledge`) and **multi-agent orchestration** (`ctx.upstream`; `AgentExecution` already has reserved `orchestrationId` / `parentExecutionId`).
+- `agents/requirements/` is the first agent: prompt, schema validator/normaliser (`requirements.schema.js`), versioned artifact service.
+- `agents/repositories.js` is the only code that touches the agent collections, so storage can be swapped in tests.
+- Collections: `agentexecutions`, `requirementsets` (immutable versions; stable item ids such as FR-001 that are never reused; `contentHash`, `parentVersion`, `executionId` for traceability and later change-impact analysis).
+- Rule: **AI output is always created as `draft`; only an explicit human approval makes it `approved`.**
+- To add an agent: subclass `BaseAgent`, register it, add its artifact collection/service, reuse the execution endpoints (`agentType`).
 
 ## Working rules for all phases
 

@@ -1,4 +1,6 @@
 import type {
+  AgentExecution,
+  AgentsResponse,
   ApiResponse,
   AuthResponse,
   CreateProjectInput,
@@ -7,6 +9,10 @@ import type {
   Paginated,
   Project,
   RegisterInput,
+  RequirementSet,
+  RequirementsContent,
+  RequirementsOverview,
+  StartExecutionInput,
   UpdateProjectInput,
   User,
 } from "@/types";
@@ -140,6 +146,24 @@ export const api = {
   },
     dashboard: {
     get: () => request<DashboardResponse>("/dashboard"),
+  },
+  agents: {
+    list: () => request<AgentsResponse>("/agents"),
+    start: (projectId: string, input: StartExecutionInput) =>
+      request<AgentExecution>(`/projects/${encodeURIComponent(projectId)}/agent-executions`, { method: "POST", body: input }),
+    executions: (projectId: string, agentType?: string) =>
+      request<{ items: AgentExecution[] }>(`/projects/${encodeURIComponent(projectId)}/agent-executions`, { query: { agentType, limit: 10 } }),
+    execution: (projectId: string, executionId: string) =>
+      request<AgentExecution>(`/projects/${encodeURIComponent(projectId)}/agent-executions/${encodeURIComponent(executionId)}`),
+  },
+  requirements: {
+    get: (projectId: string) => request<RequirementsOverview>(`/projects/${encodeURIComponent(projectId)}/requirements`),
+    version: (projectId: string, version: number) =>
+      request<RequirementSet>(`/projects/${encodeURIComponent(projectId)}/requirements/versions/${version}`),
+    save: (projectId: string, body: { baseVersion: number; content: RequirementsContent; note?: string }) =>
+      request<RequirementSet>(`/projects/${encodeURIComponent(projectId)}/requirements`, { method: "PUT", body }),
+    approve: (projectId: string, version: number) =>
+      request<RequirementSet>(`/projects/${encodeURIComponent(projectId)}/requirements/versions/${version}/approve`, { method: "POST" }),
   },
   auth: {
     login: (input: LoginInput) => request<AuthResponse>("/auth/login", { method: "POST", body: input, auth: false }),

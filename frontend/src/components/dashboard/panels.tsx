@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Bot, CheckCircle2, CircleDashed, FolderKanban, Inbox, Loader2, Plus, Upload, Workflow, type LucideIcon } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Bot, CheckCircle2, CircleDashed, FolderKanban, Inbox, Loader2, Plus, Upload, Workflow, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -92,13 +92,17 @@ export function PendingApprovals({ approvals }: { approvals: PendingApproval[] }
       <PanelHeader title="Pending approvals" description="Agent output waiting for a human decision." />
       <CardContent className="px-0 pb-0">
         {approvals.length === 0 ? (
-          <EmptyState icon={Inbox} title="Nothing to approve" description="Requests from agents appear here when they need your review." />
+          <EmptyState icon={Inbox} title="Nothing to approve" description="Agent output waiting for your review appears here." />
         ) : (
           <ul className="divide-y border-t">
             {approvals.map((approval) => (
               <li key={approval.id} className="px-5 py-3.5">
                 <div className="flex items-start justify-between gap-3">
-                  <p className="text-sm font-medium">{approval.title}</p>
+                  {approval.projectId ? (
+                    <Link className="text-sm font-medium hover:underline" href={`/agent-studio?project=${encodeURIComponent(approval.projectId)}`}>{approval.title}</Link>
+                  ) : (
+                    <p className="text-sm font-medium">{approval.title}</p>
+                  )}
                   <Badge className="shrink-0">{approval.kind}</Badge>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -118,6 +122,7 @@ const activityIcon: Record<AgentActivityItem["status"], { icon: LucideIcon; clas
   running: { icon: Loader2, className: "text-primary animate-spin", label: "Running" },
   waiting: { icon: CircleDashed, className: "text-warning", label: "Waiting for review" },
   completed: { icon: CheckCircle2, className: "text-success", label: "Completed" },
+  failed: { icon: AlertCircle, className: "text-destructive", label: "Failed" },
 };
 
 export function AgentActivity({ items }: { items: AgentActivityItem[] }) {
@@ -126,7 +131,7 @@ export function AgentActivity({ items }: { items: AgentActivityItem[] }) {
       <PanelHeader title="Agent activity" description="What your agents are doing." />
       <CardContent className="px-0 pb-0">
         {items.length === 0 ? (
-          <EmptyState icon={Bot} title="No agent activity" description="Runs started from the SDLC workspace will be listed here." />
+          <EmptyState icon={Bot} title="No agent activity" description="Runs started from the AI Agent Studio will be listed here." />
         ) : (
           <ul className="divide-y border-t">
             {items.map((item) => {

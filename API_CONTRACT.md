@@ -41,6 +41,7 @@ Failure:
 | 422 | `VALIDATION_ERROR` | Invalid input (with `details`) |
 | 429 | `RATE_LIMITED` | Too many requests to a public auth endpoint |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
+| 502 / 503 | `LLM_*` | AI provider problem raised synchronously (see Phase 3A). `LLM_NOT_CONFIGURED` is 503 |
 | 503 | `SERVICE_UNAVAILABLE` | Database unreachable |
 
 The client treats any `401` on an authenticated request as "session ended" and signs the user out. A failed login is a 401 on an unauthenticated request (`auth: false`) and does not trigger sign-out.
@@ -76,8 +77,8 @@ interface DashboardStats {
 }
 interface DashboardResponse {
   projects: Project[];          // up to 5 most recently updated
-  approvals: PendingApproval[]; // always [] until the approvals module exists
-  activity: AgentActivityItem[];// always [] until agents exist
+  approvals: PendingApproval[]; // Phase 3A: requirements drafts awaiting review; [] when none
+  activity: AgentActivityItem[];// Phase 3A: latest real agent executions (max 8); [] when none
   stats: DashboardStats;
 }
 ```
@@ -159,6 +160,97 @@ Response `200`: `{ "success": true, "data": { "id": string } }`. Owner or admin 
 5. **Admin access:** users with role `admin` can read, update and delete any project. Admins can only be created by editing the database; no API grants roles.
 6. **Project members** can read a project but not modify or delete it. No endpoint manages `memberIds` yet.
 
+## Workflow endpoints (implemented in Phase 2B; documented here in Phase 3A because agents depend on them)
+
+- `GET /projects/:id/workflow` returns the workflow (`{ methodology, cycle, revision, phases[], history[] }`) or `null` if not initialized. Phase: `{ id, name, gate, dependsOn[], status: "pending"|"active"|"awaiting_approval"|"completed" }`.
+- `POST /projects/:id/workflow` (owner/admin) with `{ action, phaseId?, revision?, custom? }`; `action` is `initialize`, `start`, `complete`, `approve`, `reject` or `next_cycle`. `409` on invalid transitions or a stale `revision`.
+
+## Phase 3A: AI agents and requirements (all require auth)
+
+Added in Phase 3A. Mutations (run, edit, approve) are owner/admin only; members and the owner/admin can read. Archived projects reject mutations with `409`.
+
+```ts
+type ExecutionStatus = "running" | "completed" | "failed";
+type RequirementSetStatus = "draft" | "approved" | "superseded";
+
+interface AgentExecution {
+  id: string; projectId: string; agentType: string;          // "requirements_analysis"
+  phaseId: string; phaseName: string; cycle: number; methodology: string;
+  status: ExecutionStatus;
+  input: { description: string; additionalInput: string };
+  output: { requirementSetVersion: number; requirementSetId: string; status: "draft"; counts: Record<string, number> } | null;
+  error: { code: string; message: string } | null;           // set when status = "failed"
+  startedBy: string; provider?: string; model?: string;
+  startedAt: string; completedAt?: string; durationMs: number | null;
+}
+
+// Every item has a server-assigned stable id; ids are never reused for another item in later versions.
+interface RequirementsContent {
+  summary: string;
+  objectives: { id: string; text: string }[];                                   // OBJ-001
+  functionalRequirements: { id: string; title: string; description: string; priority: Priority; rationale?: string }[]; // FR-001
+  nonFunctionalRequirements: { id: string; category: string; description: string; priority: Priority; metric?: string }[]; // NFR-001
+  userStories: { id: string; role: string; goal: string; benefit: string; priority: Priority; requirementIds: string[] }[]; // US-001
+  acceptanceCriteria: { id: string; targetId: string; given: string; when: string; then: string }[];  // AC-001, targetId = FR/NFR/US id
+  assumptions: { id: string; text: string }[];                                  // AS-001
+  constraints: { id: string; text: string }[];                                  // CN-001
+  risks: { id: string; description: string; likelihood: Level; impact: Level; mitigation?: string; relatedIds: string[] }[]; // RK-001
+  ambiguities: { id: string; text: string; relatedIds: string[] }[];           // AM-001
+  clarificationQuestions: { id: string; question: string; relatedIds: string[] }[]; // Q-001
+}
+type Priority = "must" | "should" | "could" | "wont";   // MoSCoW suggested priorities
+type Level = "low" | "medium" | "high";
+
+interface RequirementSet {      // one IMMUTABLE version
+  id: string; projectId: string; version: number; parentVersion: number | null;
+  status: RequirementSetStatus;  // AI output and edits are always created as "draft"
+  source: "ai" | "user_edit"; executionId: string | null; phaseId?: string; cycle?: number; methodology?: string;
+  note: string; createdByName: string; createdAt: string; approvedByName?: string; approvedAt?: string;
+  contentHash: string; provider?: string; model?: string;
+  counts: Record<string, number>; content: RequirementsContent;
+}
+```
+
+### GET /agents
+
+Response `200`: `{ agents: { type, label, description, promptVersion }[], llm: { provider, model, configured } }`. Never contains the API key.
+
+### POST /projects/:id/agent-executions
+
+Request: `{ "agentType": "requirements_analysis", "phaseId": string, "input"?: { "description"?: string (max 5000), "additionalInput"?: string (max 5000) } }`. `description` defaults to the project description (at least 10 characters are required from one of the two).
+
+Response **`202`** with the `AgentExecution` in status `running`. The LLM work continues in the background; poll `GET .../agent-executions/:executionId` until `completed` or `failed`. On success a new **draft** `RequirementSet` version exists; on failure nothing is saved and `error` explains why.
+
+Errors: `401`; `403` (not owner/admin); `404` project or phase; `409` workflow not initialized / phase not `active` / archived project / **a run for the same project, agent, phase and cycle is already running**; `422` unknown `agentType`, phase not requirements-related (Requirements, Product backlog, Objectives, Initial requirements, Scope and priorities, or custom names containing *requirement*, *backlog*, *objective*), invalid input; `503 LLM_NOT_CONFIGURED` (no `GROQ_API_KEY`; no record is created).
+
+Failure codes stored in `execution.error.code`: `LLM_TIMEOUT`, `LLM_NETWORK`, `LLM_AUTH`, `LLM_RATE_LIMITED`, `LLM_PROVIDER_ERROR`, `LLM_EMPTY_RESPONSE`, `LLM_TRUNCATED`, `LLM_INVALID_JSON`, `LLM_SCHEMA_INVALID` (output failed validation even after one automatic repair attempt), `AGENT_INTERRUPTED` (server stopped mid-run), `AGENT_FAILED`. The service never substitutes mock output.
+
+### GET /projects/:id/agent-executions
+
+Query: `agentType?`, `limit?` (default 20, max 100). Response `200`: `{ items: AgentExecution[] }`, newest first.
+
+### GET /projects/:id/agent-executions/:executionId
+
+Response `200`: `AgentExecution`. `404` if the execution does not belong to that project.
+
+### GET /projects/:id/requirements
+
+Response `200`: `{ latest: RequirementSet | null, approved: RequirementSetSummary | null, versions: RequirementSetSummary[] }` (summaries omit `content`; versions newest first). `approved` is the newest approved version and may be older than `latest`.
+
+### GET /projects/:id/requirements/versions/:version
+
+Response `200`: `RequirementSet`. `404` for an unknown or malformed version.
+
+### PUT /projects/:id/requirements
+
+Human edit. Request: `{ "baseVersion": number, "content": RequirementsContent, "note"?: string (max 500) }`. Existing item `id`s must be kept; items without an `id` are new and get the next id; unknown ids and references to missing items are rejected. Response **`201`**: the new `RequirementSet` (next version, `status: "draft"`, `source: "user_edit"`). Errors: `409` `baseVersion` is not the latest (or nothing generated yet); `422` with `details.content: string[]` (validation messages, or "No changes to save.").
+
+### POST /projects/:id/requirements/versions/:version/approve
+
+Human approval of a **draft** (the latest version). Response `200`: the approved `RequirementSet` (`approvedByName`, `approvedAt`); any previously approved version becomes `superseded`. `409` if the version is already approved or superseded. Approval does not change the SDLC workflow gate; gates are still approved in the SDLC Workspace.
+
+Versioning rules: every AI run or edit creates a new immutable version; older drafts become `superseded`; the approved version stays approved until a newer version is approved.
+
 ## Not yet specified
 
-Dashboard approvals and agent activity data, knowledge base, artifact graph, change impact, consistency, ML, testing, security, DevOps and evaluation endpoints; password reset completion. Define them in the phase that builds each module and append them here.
+Knowledge base, artifact graph, change impact, consistency, ML, testing, security, DevOps and evaluation endpoints; password reset completion. Define them in the phase that builds each module and append them here.
