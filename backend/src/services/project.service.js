@@ -71,6 +71,7 @@ async function update(user, id, changes) {
 async function remove(user, id) {
   const project = await loadManageable(id, user);
   await project.deleteOne();
+  await require("./traceability/trace.service").purgeProject(project._id).catch(() => {}); // Phase 5A: derived graph only
   return { id: String(project._id) };
 }
 

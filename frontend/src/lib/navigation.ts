@@ -74,10 +74,10 @@ export const navGroups: NavGroup[] = [
   {
     label: "Analysis",
     items: [
-      item("Artifact Traceability", "traceability", Network, "Versioned graph linking requirements, tasks, architecture, code, tests, docs, commits and deployments.", [
+      item("Artifact Traceability", "traceability", Network, "Versioned graph linking requirements, tasks, architecture, code, tests, docs and deployment files, with graph-based change impact analysis.", [
         "Interactive dependency graph",
         "Artifact version history",
-      ]),
+      ], true), // Phase 5A: implemented
       item("Change Impact Analysis", "change-impact", GitCompare, "What-if analysis of how a requirement change propagates through artifacts.", [
         "Graph-based impact sets for proposed changes",
         "Impact review before a change is accepted",
@@ -87,9 +87,11 @@ export const navGroups: NavGroup[] = [
         "Consistency findings and resolution tracking",
       ]),
       item("Engineering Intelligence", "engineering-intelligence", BarChart3, "Effort estimation, defect prediction and project risk assessment.", [
-        "ML-based effort estimation",
-        "ML-based defect prediction",
-      ], true), // Phase 6B.2: ML Intelligence dashboard
+   "ML-based effort estimation",
+   "ML-based defect prediction",
+   "Rule-based project risk assessment",
+   "ML research evaluation",
+], true), // Phase 6B: implemented
     ],
   },
   {

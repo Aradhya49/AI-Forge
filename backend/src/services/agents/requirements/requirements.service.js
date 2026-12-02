@@ -37,6 +37,7 @@ async function createVersion(data) {
         createdByName: data.createdByName || "",
       });
       await repos.requirements.supersedeDrafts(data.projectId, version);
+      await require("../../traceability/trace.sync.service").syncAfterChange(data.projectId, "requirements"); // Phase 5A
       return doc;
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
@@ -124,6 +125,7 @@ async function approve(user, projectId, versionParam) {
   const approved = await repos.requirements.approve(project._id, version, { approvedBy: user._id, approvedByName: user.name, approvedAt: new Date() });
   if (!approved) throw ApiError.conflict("This version changed while approving. Refresh and retry.");
   await repos.requirements.supersedeOtherApproved(project._id, version);
+  await require("../../traceability/trace.sync.service").syncAfterChange(project._id, "requirements");
   return toRequirementSetDTO(approved);
 }
 

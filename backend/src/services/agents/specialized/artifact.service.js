@@ -10,6 +10,7 @@ const { toMarkdown } = require("./markdown");
 const ARTIFACT_TYPES = ["planning", "architecture", "source_code", "test_suite", "security_report", "documentation", "devops_config"];
 const hashOf = (content) => crypto.createHash("sha256").update(JSON.stringify(content)).digest("hex");
 const isDuplicateKey = (e) => e && (e.code === 11000 || e.code === "E11000");
+const traceSync = () => require("../../traceability/trace.sync.service"); // lazy: avoids a require cycle
 const registry = () => require("./registry-access"); // lazy: the registry requires the agents which require this file
 
 function agentFor(type) {
@@ -93,6 +94,7 @@ async function createVersion(data) {
         createdByName: data.createdByName || "",
       });
       await repos.artifacts.supersedeDrafts(data.projectId, data.type, version);
+      await traceSync().syncAfterChange(data.projectId, data.type); // Phase 5A: keep the traceability graph in step (never throws)
       return doc;
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
@@ -227,6 +229,7 @@ async function approve(user, projectId, type, versionParam) {
   const approved = await repos.artifacts.approve(project._id, type, version, { approvedBy: user._id, approvedByName: user.name, approvedAt: new Date() });
   if (!approved) throw ApiError.conflict("This version changed while approving. Refresh and retry.");
   await repos.artifacts.supersedeOtherApproved(project._id, type, version);
+  await traceSync().syncAfterChange(project._id, type);
   return toArtifactDTO(approved, agent.schema.summarize);
 }
 
