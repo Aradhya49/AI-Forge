@@ -25,7 +25,7 @@ function listAgents() {
  * provider configuration, no concurrent duplicate), persists a "running" execution and returns it immediately
  * (HTTP 202). The LLM work then continues in the background and the record becomes "completed" or "failed".
  */
-async function start(user, projectId, body = {}) {
+async function start(user, projectId, body = {}, opts = {}) {
   const project = await loadManageable(projectId, user); // 401/403/404 handled here
   if (project.status === "archived") throw ApiError.conflict("Archived projects are read-only.");
 
@@ -37,7 +37,7 @@ async function start(user, projectId, body = {}) {
   if (!workflow) throw ApiError.conflict("Initialize the project's workflow in the SDLC Workspace before running an agent.");
   const phase = workflow.phases.find((p) => p.id === body.phaseId.trim());
   if (!phase) throw ApiError.notFound("Phase not found in the current workflow.");
-  if (!agent.isApplicablePhase(phase, workflow)) {
+  if (!agent.isApplicablePhase(phase, workflow, { anyMatch: registry.anyAgentMatches })) {
     throw ApiError.validation({ phaseId: [`${agent.label} cannot run in "${phase.name}". ${agent.phaseHint()}`.trim()] });
   }
   if (phase.status !== "active") {
@@ -49,6 +49,21 @@ async function start(user, projectId, body = {}) {
   }
 
   const input = agent.resolveInput ? agent.resolveInput(agent.validateInput(body.input), project) : agent.validateInput(body.input);
+
+  // Phase 3B agents: only APPROVED upstream artifacts may be used (409 PREREQUISITES_MISSING otherwise), and an
+  // identical re-run is refused (409 UP_TO_DATE) so no LLM call is wasted unless the person forces it.
+  let upstream;
+  let fingerprint = "";
+  if (agent.resolveUpstream) {
+    upstream = await agent.resolveUpstream(project);
+    fingerprint = agent.fingerprint(upstream, input);
+    if (!(body.force === true || opts.force === true)) {
+      const latest = await repos.artifacts.latest(project._id, agent.artifactType);
+      if (latest && latest.inputFingerprint === fingerprint) {
+        throw new ApiError(409, "UP_TO_DATE", `${agent.label} already produced v${latest.version} from exactly these inputs. No new AI call was made. Change the inputs or the instructions, or choose "Regenerate anyway".`, { version: latest.version });
+      }
+    }
+  }
   llm.assertConfigured(); // LlmError(LLM_NOT_CONFIGURED) -> 503, no record created
 
   const now = new Date();
@@ -68,6 +83,10 @@ async function start(user, projectId, body = {}) {
       status: "running",
       input,
       promptVersion: agent.promptVersion,
+      orchestrationId: opts.orchestrationId || null,
+      retryOfExecutionId: opts.retryOf || null,
+      inputArtifacts: (upstream || []).map((u) => ({ type: u.type, id: u.id, version: u.version, status: u.status })),
+      inputFingerprint: fingerprint,
       startedAt: now,
     });
   } catch (error) {
@@ -75,7 +94,7 @@ async function start(user, projectId, body = {}) {
     throw error;
   }
 
-  const task = run(agent, { project, workflow, phase, input, execution, user }).finally(() => inflight.delete(String(execution._id)));
+  const task = run(agent, { project, workflow, phase, input, execution, user, upstream, fingerprint }).finally(() => inflight.delete(String(execution._id)));
   inflight.set(String(execution._id), task);
   return toExecutionDTO(execution);
 }
@@ -106,6 +125,21 @@ async function run(agent, args) {
   }
 }
 
+/**
+ * Re-runs a FAILED execution with the same agent, phase and input. Successful outputs are untouched: a retry only
+ * adds a new execution (and, on success, a new artifact version). Normal checks apply again (phase active, approvals, ...).
+ */
+async function retry(user, projectId, executionId) {
+  const project = await loadManageable(projectId, user);
+  const doc = await repos.executions.findById(parseExecutionId(executionId));
+  if (!doc || String(doc.projectId) !== String(project._id)) throw ApiError.notFound("Execution not found.");
+  if (doc.status !== "failed") throw ApiError.conflict("Only a failed execution can be retried.");
+  return start(user, projectId, { agentType: doc.agentType, phaseId: doc.phaseId, input: doc.input || {} }, { retryOf: doc._id, orchestrationId: doc.orchestrationId || null });
+}
+
+/** Resolves when the background run of an execution has settled (used by the orchestrator and tests). */
+const waitFor = (executionId) => inflight.get(String(executionId)) || Promise.resolve();
+
 async function get(user, projectId, executionId) {
   const project = await loadReadable(projectId, user);
   const doc = await repos.executions.findById(parseExecutionId(executionId));
@@ -131,4 +165,4 @@ function parseExecutionId(id) {
 /** TEST/diagnostic helper: resolves when all background runs have settled. */
 const idle = () => Promise.all([...inflight.values()]);
 
-module.exports = { listAgents, start, get, list, idle };
+module.exports = { listAgents, start, retry, waitFor, get, list, idle };

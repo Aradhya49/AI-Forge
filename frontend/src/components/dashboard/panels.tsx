@@ -99,7 +99,7 @@ export function PendingApprovals({ approvals }: { approvals: PendingApproval[] }
               <li key={approval.id} className="px-5 py-3.5">
                 <div className="flex items-start justify-between gap-3">
                   {approval.projectId ? (
-                    <Link className="text-sm font-medium hover:underline" href={`/agent-studio?project=${encodeURIComponent(approval.projectId)}`}>{approval.title}</Link>
+                    <Link className="text-sm font-medium hover:underline" href={`/agent-studio?project=${encodeURIComponent(approval.projectId)}${approval.agentType ? `&agent=${encodeURIComponent(approval.agentType)}` : ""}`}>{approval.title}</Link>
                   ) : (
                     <p className="text-sm font-medium">{approval.title}</p>
                   )}

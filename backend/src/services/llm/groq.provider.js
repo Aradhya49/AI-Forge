@@ -34,6 +34,7 @@ function createGroqProvider(cfg) {
             temperature: temperature ?? cfg.temperature,
             max_tokens: maxTokens || cfg.maxOutputTokens,
             ...(json ? { response_format: { type: "json_object" } } : {}),
+            ...(/gpt-oss/i.test(cfg.groqModel) && ["low", "medium", "high"].includes(cfg.groqReasoningEffort) ? { reasoning_effort: cfg.groqReasoningEffort } : {}),
           }),
           signal: controller.signal,
         });

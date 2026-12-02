@@ -1,6 +1,7 @@
 const repos = require("./repositories");
 const registry = require("./registry");
 const { relativeLabel } = require("../../utils/time");
+const { LABELS } = require("./specialized/upstream.service");
 
 const ACTIVITY_LIMIT = 8;
 const APPROVAL_LIMIT = 10;
@@ -16,12 +17,14 @@ async function getAgentDashboard(projects) {
   const byId = new Map(projects.map((p) => [String(p._id), p]));
   const ids = projects.map((p) => p._id);
 
-  const [executions, latestSets] = await Promise.all([
+  const [executions, latestSets, latestArtifacts] = await Promise.all([
     repos.executions.recentForProjects(ids, ACTIVITY_LIMIT),
     repos.requirements.latestForProjects(ids),
+    repos.artifacts.latestForProjects(ids),
   ]);
 
-  const draftByExecution = new Map(latestSets.filter((s) => s.status === "draft" && s.executionId).map((s) => [String(s.executionId), s]));
+  const draftArtifacts = latestArtifacts.filter((a) => a.status === "draft");
+  const draftByExecution = new Map([...latestSets, ...draftArtifacts].filter((s) => s.status === "draft" && s.executionId).map((s) => [String(s.executionId), s]));
   const labelOf = (type) => registry.get(type)?.label || type;
 
   const activity = executions.map((e) => {
@@ -31,7 +34,9 @@ async function getAgentDashboard(projects) {
     if (e.status === "completed") {
       status = draft ? "waiting" : "completed";
       const v = e.output && e.output.requirementSetVersion;
-      action = v ? `Generated requirements v${v}${draft ? " (draft, needs review)" : ""}` : "Completed";
+      const av = e.output && e.output.version;
+      const what = e.output && e.output.artifactType ? LABELS[e.output.artifactType] || e.output.artifactType : "requirements";
+      action = v ? `Generated requirements v${v}${draft ? " (draft, needs review)" : ""}` : av ? `Generated ${what.toLowerCase()} v${av}${draft ? " (draft, needs review)" : ""}` : "Completed";
     } else if (e.status === "failed") {
       status = "failed";
       action = `Failed: ${e.error?.message || "unknown error"}`;
@@ -46,19 +51,24 @@ async function getAgentDashboard(projects) {
     };
   });
 
-  const approvals = latestSets
-    .filter((s) => s.status === "draft")
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  const toApproval = (s, kind, label, agentType) => ({
+    id: String(s._id),
+    title: `${label} v${s.version} (${s.source === "ai" ? "AI-generated draft" : "edited draft"})`,
+    kind,
+    agentType,
+    projectName: byId.get(String(s.projectId))?.name || "Project",
+    projectId: String(s.projectId),
+    requestedBy: s.createdByName || "Unknown",
+    requestedAtLabel: relativeLabel(s.createdAt),
+    _at: new Date(s.createdAt).getTime(),
+  });
+  const approvals = [
+    ...latestSets.filter((s) => s.status === "draft").map((s) => toApproval(s, "Requirements", "Requirements", "requirements_analysis")),
+    ...draftArtifacts.map((s) => toApproval(s, LABELS[s.type] || s.type, LABELS[s.type] || s.type, registry.list().find((a) => a.artifactType === s.type)?.type)),
+  ]
+    .sort((a, b) => b._at - a._at)
     .slice(0, APPROVAL_LIMIT)
-    .map((s) => ({
-      id: String(s._id),
-      title: `Requirements v${s.version} (${s.source === "ai" ? "AI-generated draft" : "edited draft"})`,
-      kind: "Requirements",
-      projectName: byId.get(String(s.projectId))?.name || "Project",
-      projectId: String(s.projectId),
-      requestedBy: s.createdByName || "Unknown",
-      requestedAtLabel: relativeLabel(s.createdAt),
-    }));
+    .map(({ _at, ...rest }) => rest);
 
   return { activity, approvals };
 }

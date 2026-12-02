@@ -27,6 +27,10 @@ const schema = new mongoose.Schema(
     attempts: { type: Number },
     usage: { type: Mixed },
     orchestrationId: { type: ObjectId, default: null },
+    // Phase 3B: which upstream artifacts were used, and the hash of them (see artifact-agent.js).
+    inputArtifacts: { type: Mixed, default: [] },
+    inputFingerprint: { type: String, default: "" },
+    retryOfExecutionId: { type: ObjectId, default: null },
     parentExecutionId: { type: ObjectId, default: null },
     startedAt: { type: Date, required: true },
     completedAt: { type: Date },

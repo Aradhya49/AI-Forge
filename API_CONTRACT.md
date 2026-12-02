@@ -251,6 +251,81 @@ Human approval of a **draft** (the latest version). Response `200`: the approved
 
 Versioning rules: every AI run or edit creates a new immutable version; older drafts become `superseded`; the approved version stays approved until a newer version is approved.
 
+## Phase 3B: specialised agents, artifacts and orchestration (all require auth)
+
+Added in Phase 3B. Mutations (run, retry, edit, approve, orchestrate) are owner/admin only; members and owner/admin can read. Archived projects reject mutations with `409`. Responses use the usual envelope; `GET .../download` returns the file itself.
+
+### Agents
+
+`GET /agents` now lists eight agents: `requirements_analysis`, `planning`, `architecture`, `code_generation`, `testing`, `security`, `documentation`, `devops`. All use the existing execution endpoints (`POST /projects/:id/agent-executions` with `agentType`, `phaseId`, `input: { additionalInput?: string (max 3000) }`, optional `force: true`). Differences for the seven new agents:
+
+- **Inputs are approved artifacts only.** Prerequisites (approved versions): planning = requirements; architecture = requirements (+ planning if approved); code_generation = requirements + architecture; testing = requirements + source_code; security = requirements + (architecture or source_code); documentation = requirements + architecture; devops = requirements + architecture. Missing/unapproved input gives `409 PREREQUISITES_MISSING` with `details.missing`, and no LLM call is made.
+- **Phase fit by methodology** (regex over phase names of all seven templates; a custom hybrid phase that matches no agent accepts all): planning = Planning, Sprint planning, System design, Increment design, Design, Risk assessment; architecture = any *design*, Architecture, Prototype, Planning; code_generation = Implementation, Development, Prototype, Refinement; testing = *test*, *verification*, Evaluation, Acceptance; security = Risk assessment, *test*, *verification*, Evaluation, *review*, Acceptance, *release*; documentation = review, Retrospective, Acceptance, Evaluation, Refinement, Delivery, Deployment, Release, Maintenance; devops = Deployment, Delivery, Release, Integration, Acceptance, Evaluation, Prototype. Wrong phase gives `422`; phase not `active` gives `409`.
+- **No redundant LLM calls:** if the latest artifact was generated from exactly the same approved input versions, model, prompt version and instructions, the request is refused with `409 UP_TO_DATE` (`details.version`) unless `force: true`.
+- `AgentExecution` gains `orchestrationId`, `retryOfExecutionId`, `inputArtifacts: {type,id,version,status}[]`. `output` for these agents: `{ artifactType, artifactId, version, status: "draft", counts }`.
+- Extra failure codes in `execution.error.code`: as in 3A (`LLM_SCHEMA_INVALID` includes unsafe file paths, secrets in generated files, dependency cycles, ...).
+
+### POST /projects/:id/agent-executions/:executionId/retry
+
+Re-runs a **failed** execution (same agent, phase, input). Response `202` with the new execution (`retryOfExecutionId` set). `409` if the execution is not failed. Earlier successful artifacts are untouched. Normal checks (active phase, approved inputs, no duplicate run) apply again.
+
+### Artifacts
+
+```ts
+type ArtifactType = "planning" | "architecture" | "source_code" | "test_suite" | "security_report" | "documentation" | "devops_config";
+interface ArtifactSummary {                       // one IMMUTABLE version
+  id: string; projectId: string; type: ArtifactType; label: string; version: number; parentVersion: number | null;
+  status: "draft" | "approved" | "superseded";    // AI output and edits are always "draft"
+  source: "ai" | "user_edit"; sourceAgent: string; executionId: string | null; orchestrationId: string | null;
+  phaseId?: string; phaseName?: string; cycle?: number; methodology?: string;
+  title: string; note: string; createdByName: string; createdAt: string; updatedAt?: string;
+  approvedByName?: string; approvedAt?: string; contentHash: string; model?: string;
+  references: { kind: "requirements" | "artifact"; artifactType: string; artifactId: string; version: number; contentHash?: string; itemIds: string[] }[];
+}
+interface Artifact extends ArtifactSummary { linkCount: number; counts?: Record<string, number>; content: object }
+```
+
+`references` = the exact upstream versions (and the item ids actually used, e.g. `FR-001`, `CMP-002`, file paths) the version was built from. Item-level trace links (`fromId -> toId, rel`) are stored on each document (`links`, not returned; only `linkCount`). These are the extension points for traceability, change-impact and consistency monitoring (not implemented in 3B). Requirements remain in the Phase 3A `RequirementSet` collection and are referenced with `kind: "requirements"`.
+
+Content (server-numbered ids; server-controlled facts are always recomputed and cannot be set by the model or by an edit):
+
+| type | content |
+|---|---|
+| planning | `summary, assumptions[], milestones[{id MS-001,title,description,targetPhase,taskIds}], tasks[{id T-001,title,description,type,priority,requirementIds,dependsOn,milestoneId,estimate{hours,confidence,rationale}}], sprints[{id SP-001,name,kind,goal,durationDays,taskIds}], risks[], totals, estimateDisclosure` (estimates are LLM-produced, **not ML predictions**) |
+| architecture | `summary, style, components[{id CMP-001,name,type,responsibility,technologies,dependsOn,requirementIds}], techStack[], dataModel[{id ENT-001,name,fields[]}], apiEndpoints[{id API-001,method,path,auth,request,response,componentId,requirementIds}], decisions[{id ADR-001,...}], nfrAddressing[], diagram (Mermaid text), risks[]` |
+| source_code | `summary, stack, files[{path,language,purpose,requirementIds,componentIds,content}], dependencies[], setupInstructions[], runInstructions[], notes[], limitations[], execution:{status:"not_executed"}` |
+| test_suite | `summary, strategy, framework, files[], cases[{id TC-001,title,type,steps,expected,priority,requirementIds,codeFilePaths,testFilePath,automated}], coverage{requirementsInScope,requirementsCovered,uncoveredRequirementIds,byType}, execution:{status:"not_executed",results:null}` (generated, **not executed**) |
+| security_report | `summary, scope, findings[{id SEC-001,title,severity,category,description,affected[{kind,ref,referenceExists}],evidence,remediation,cwe,confidence,status,verification:"ai_analysis_unverified"}], positives[], counts, verification{type:"ai_analysis",scannerResults:null,disclosure}` (AI findings, **not scanner results**) |
+| documentation | `summary, files[{path,kind,content}]` (must include README.md) |
+| devops_config | `summary, prerequisites[], files[{path,kind,content}], environmentVariables[], deploymentSteps[], deployment:{status:"not_deployed"}` (nothing is built or deployed) |
+
+File artifacts reject: absolute paths, `..`, real `.env` files (use `.env.example`), and content that looks like a real secret.
+
+| Endpoint | Description |
+|---|---|
+| `GET /projects/:id/artifacts` | `{ items: { type, label, agentType, latest: {version,status,createdAt,id}\|null, approvedVersion, versionCount, stale: {artifactType,usedVersion,currentApprovedVersion}[] }[] }`. Includes `requirements`. `stale` means a newer approved version of an input now exists. |
+| `GET /projects/:id/artifacts/:type` | `{ type, label, latest: Artifact\|null, approved: ArtifactSummary\|null, versions: ArtifactSummary[] }` |
+| `GET /projects/:id/artifacts/:type/versions/:version` | `Artifact`. `404` unknown type/version. |
+| `PUT /projects/:id/artifacts/:type` | Human edit `{ baseVersion, content, note? }`. Validated with the same schema (existing ids kept, unknown internal references rejected). `201` new draft version; `409` stale `baseVersion`; `422 details.content: string[]`. |
+| `POST /projects/:id/artifacts/:type/versions/:version/approve` | Explicit human approval of a draft; previous approved version becomes `superseded`. `409` if not a draft. |
+| `GET /projects/:id/artifacts/:type/versions/:version/download?format=zip\|md\|json` | File download (`Content-Disposition: attachment`). Default `zip` for artifacts with files, otherwise `md`. ZIP contains the generated files plus `AI-FORGE-MANIFEST.json`. `422` for `zip` on artifacts without files. |
+
+### Orchestrator
+
+| Endpoint | Description |
+|---|---|
+| `GET /projects/:id/orchestrator` | Plan from stored data (no LLM): `{ initialized, cycle, phases: [{ phaseId, name, status, gate, requirementsPhase, agents: [{ agentType, label, artifactType, ready, missing[], inputs[{type,label,required,approvedVersion}], latestVersion, latestStatus, upToDate }] }], lastOrchestration }`. `agents` lists only agents that fit the phase for the project's methodology. |
+| `POST /projects/:id/orchestrations` | `{ phaseId, agentTypes?: string[] }`. Phase must be `active`. Creates an orchestration and drives the eligible agents in dependency order in the background. `202` with the orchestration. `409` if one is already running for the project, `422` no applicable agent, `503 LLM_NOT_CONFIGURED`. |
+| `GET /projects/:id/orchestrations`, `GET /projects/:id/orchestrations/:orchestrationId` | `{ items }` / one `Orchestration`: `{ id, projectId, phaseId, phaseName, cycle, status: "running"\|"waiting"\|"failed"\|"completed", steps: [{ agentType, label, status: "pending"\|"running"\|"completed"\|"failed"\|"blocked"\|"skipped", executionId, artifactId, artifactType, artifactVersion, blockedBy[], error, attempts }] }` |
+| `POST /projects/:id/orchestrations/:orchestrationId/continue` | After approvals or a failure. Failed and blocked steps run again; completed and skipped steps are kept. `202`. `409` if running or already completed. |
+
+Orchestration rules: never starts/completes/approves a workflow phase; never approves an artifact (a step whose inputs are unapproved becomes `blocked` and the orchestration `waiting`); a failed step stops the run (`failed`); a step whose inputs are unchanged is `skipped` with no LLM call; one running orchestration per project and one running execution per agent/phase/cycle (database partial unique indexes).
+
+### Dashboard
+
+`GET /dashboard` `approvals` now also contain draft artifacts of the new agents (`kind` = "Project plan", "Architecture", "Generated source code", "Test suite", "Security analysis", "Documentation", "DevOps configuration"; extra field `agentType`), and `activity` contains their real executions.
+
 ## Not yet specified
+
 
 Knowledge base, artifact graph, change impact, consistency, ML, testing, security, DevOps and evaluation endpoints; password reset completion. Define them in the phase that builds each module and append them here.

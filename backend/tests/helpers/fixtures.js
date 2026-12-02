@@ -59,9 +59,108 @@ const validModelOutput = () => ({
   clarificationQuestions: [{ id: "Q-1", question: "Is SMS required?", relatedIds: ["AM-1"] }],
 });
 
+/** Valid model outputs for the seven Phase 3B agents (temporary ids on purpose; the server renumbers them). */
+const phase3bOutputs = () => ({
+  planning: {
+    summary: "Plan for the clinic platform.",
+    assumptions: ["One team of three developers."],
+    milestones: [{ id: "M1", title: "Booking MVP", description: "Appointments work end to end." }],
+    tasks: [
+      { id: "T1", title: "Appointment API", description: "CRUD for appointments", type: "backend", priority: "Must have", requirementIds: ["FR-001", "FR-404"], milestoneId: "M1", estimate: { hours: 16, confidence: "medium", rationale: "Similar CRUD work" } },
+      { id: "T2", title: "Reminder job", type: "backend", priority: "should", requirementIds: ["FR-002"], dependsOn: ["T1"], milestoneId: "M1", estimate: { hours: 10, confidence: "low", rationale: "Provider unknown" } },
+    ],
+    sprints: [{ id: "S1", name: "Sprint 1", kind: "sprint", goal: "Booking", durationDays: 14, taskIds: ["T1", "T2"] }],
+    risks: [{ id: "R1", description: "SMS provider cost", mitigation: "Start with email" }],
+  },
+  architecture: {
+    summary: "Modular monolith with an SPA.",
+    style: "Modular monolith",
+    components: [
+      { id: "C1", name: "Web app", type: "frontend", responsibility: "UI", technologies: ["Next.js"], dependsOn: ["C2"], requirementIds: ["FR-001"] },
+      { id: "C2", name: "API", type: "backend", responsibility: "Business logic", technologies: ["Express"], requirementIds: ["FR-001", "FR-002"] },
+    ],
+    techStack: [{ layer: "Database", choice: "MongoDB", rationale: "Flexible documents", alternatives: ["PostgreSQL"] }],
+    dataModel: [{ id: "E1", name: "Appointment", fields: [{ name: "slot", type: "date", required: true }], relations: [] }],
+    apiEndpoints: [{ id: "A1", method: "post", path: "/api/appointments", description: "Book", auth: "required", componentId: "C2", requirementIds: ["FR-001"] }],
+    decisions: [{ id: "D1", title: "Use a monolith", context: "Small team", decision: "Single deployable", consequences: "Simple ops" }],
+    nfrAddressing: [{ requirementId: "NFR-001", approach: "Encrypt at rest" }],
+    diagram: "graph TD; Web-->API",
+  },
+  code_generation: {
+    summary: "Express API for appointments.",
+    stack: { language: "JavaScript", framework: "Express", runtime: "Node 22" },
+    files: [
+      { path: "backend/src/server.js", purpose: "Entry", requirementIds: ["FR-001"], componentIds: ["CMP-002"], content: "const express = require('express');\nconst app = express();\napp.listen(5000);\n" },
+      { path: "backend/package.json", content: '{"name":"clinic","version":"1.0.0"}' },
+      { path: "backend/.env.example", content: "PORT=5000\nMONGODB_URI=mongodb+srv://<user>:<password>@cluster.example.net/db\n" },
+    ],
+    dependencies: [{ name: "express", version: "^4.19.0", purpose: "HTTP" }],
+    setupInstructions: ["cd backend", "npm install"],
+    runInstructions: ["node src/server.js"],
+    // A model claiming it executed the code must be ignored:
+    execution: { status: "passed" },
+  },
+  testing: {
+    summary: "Tests for booking.",
+    strategy: "Unit and API tests.",
+    framework: "node:test",
+    files: [{ path: "backend/tests/appointments.test.js", content: "const test = require('node:test');\n" }],
+    cases: [
+      { id: "TC1", title: "Book a free slot", type: "functional", steps: ["POST /api/appointments"], expected: "201", priority: "must", requirementIds: ["FR-001"], codeFilePaths: ["backend/src/server.js", "backend/src/ghost.js"], testFilePath: "backend/tests/appointments.test.js", automated: true },
+      { id: "TC2", title: "Double booking rejected", type: "edge_case", steps: ["Book same slot twice"], expected: "409", priority: "must", requirementIds: ["FR-001"] },
+      { id: "TC3", title: "Reminder is sent", type: "integration", steps: ["Trigger job"], expected: "Email queued", priority: "should", requirementIds: ["FR-002"] },
+    ],
+    // Must be ignored; only the server decides execution facts:
+    execution: { status: "passed", results: { passed: 3 } },
+  },
+  security: {
+    summary: "Several issues.",
+    findings: [
+      { id: "F1", title: "No rate limiting", severity: "Low", category: "Availability", description: "Booking endpoint can be flooded.", affectedComponents: [{ kind: "file", ref: "backend/src/server.js" }, { kind: "file", ref: "backend/src/ghost.js" }], evidence: "server.js has no limiter", remediation: "Add express-rate-limit", cwe: "CWE-770", confidence: "medium" },
+      { id: "F2", title: "Unauthenticated booking", severity: "HIGH", description: "No auth middleware.", affectedComponents: [{ kind: "component", ref: "CMP-002" }], remediation: "Require JWT", cwe: "not-a-cwe" },
+    ],
+    positives: ["Uses environment variables"],
+  },
+  documentation: {
+    summary: "Docs",
+    files: [
+      { path: "README.md", kind: "readme", content: "# Clinic\nTests have not been executed.\n" },
+      { path: "docs/API.md", kind: "api", content: "# API\nPOST /api/appointments\n" },
+    ],
+  },
+  devops: {
+    summary: "Docker and CI",
+    prerequisites: ["Docker 24+"],
+    files: [
+      { path: "Dockerfile", kind: "dockerfile", content: "FROM node:22-alpine\nWORKDIR /app\nCMD [\"node\",\"src/server.js\"]\n" },
+      { path: ".env.example", kind: "env_template", content: "MONGODB_URI=mongodb+srv://<user>:<password>@cluster.example.net/db\n" },
+    ],
+    environmentVariables: [{ name: "MONGODB_URI", description: "Database", required: true, secret: true, example: "mongodb+srv://<user>:<password>@host/db" }],
+    deploymentSteps: [{ title: "Build image", commands: ["docker build -t clinic ."] }],
+    // Must be ignored:
+    deployment: { status: "deployed" },
+  },
+});
+
+/** Fake provider that answers according to which agent's system prompt it receives. `overrides` replaces an agent's output. */
+const routedProvider = (overrides = {}, onCall = () => {}) => {
+  const outputs = { ...phase3bOutputs(), ...overrides };
+  return {
+    describe: () => ({ provider: "fake", model: "fake-model", configured: true }),
+    complete: async ({ messages }) => {
+      const sys = messages[0].content;
+      const key = sys.includes("Requirements Analysis Agent") ? "requirements" : sys.includes("Planning Agent") ? "planning" : sys.includes("Architecture Agent") ? "architecture" : sys.includes("Code Generation Agent") ? "code_generation" : sys.includes("Testing Agent") ? "testing" : sys.includes("Security Agent") ? "security" : sys.includes("Documentation Agent") ? "documentation" : "devops";
+      onCall(key, messages);
+      const out = key === "requirements" ? validModelOutput() : outputs[key];
+      if (out instanceof Error) throw out;
+      return { content: JSON.stringify(typeof out === "function" ? out() : out), model: "fake-model", usage: { total_tokens: 1 } };
+    },
+  };
+};
+
 const fakeProvider = (completeFn, configured = true) => ({
   describe: () => ({ provider: "fake", model: "fake-model", configured }),
   complete: completeFn,
 });
 
-module.exports = { installStubs, makeUser, makeProject, tokenFor, validModelOutput, fakeProvider, phase };
+module.exports = { installStubs, makeUser, makeProject, tokenFor, validModelOutput, fakeProvider, phase, phase3bOutputs, routedProvider };

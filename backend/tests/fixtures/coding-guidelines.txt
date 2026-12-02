@@ -1,0 +1,7 @@
+Engineering guidelines
+
+All code is written in TypeScript with strict mode enabled. Linting uses ESLint with the shared configuration.
+Every pull request needs one approving review and a passing continuous integration run before merge.
+Branch names follow the pattern feature/<ticket-id>-short-description.
+Unit test coverage for new modules must be at least eighty percent.
+Public API endpoints are versioned in the URL path and documented with OpenAPI.

@@ -39,11 +39,20 @@ const config = {
   llm: {
     provider: (process.env.LLM_PROVIDER || "groq").trim().toLowerCase(),
     groqApiKey: (process.env.GROQ_API_KEY || "").trim(),
-    groqModel: (process.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim(),
+    groqModel: (process.env.GROQ_MODEL || "openai/gpt-oss-120b").trim(),
+    // Only sent for gpt-oss models (Groq "reasoning_effort": low | medium | high). Lower = fewer tokens, fewer rate-limit hits.
+    groqReasoningEffort: (process.env.GROQ_REASONING_EFFORT || "low").trim().toLowerCase(),
     groqBaseUrl: (process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").trim().replace(/\/+$/, ""),
     timeoutMs: intEnv("LLM_TIMEOUT_MS", 60000, 1000, 300000),
-    maxOutputTokens: intEnv("LLM_MAX_OUTPUT_TOKENS", 6000, 256, 32000),
+    maxOutputTokens: intEnv("LLM_MAX_OUTPUT_TOKENS", 8000, 256, 32000),
+    // Used by agents that emit many files (code generation, tests, documentation).
+    maxOutputTokensLarge: intEnv("LLM_MAX_OUTPUT_TOKENS_LARGE", 14000, 256, 32000),
     temperature: floatEnv("LLM_TEMPERATURE", 0.2, 0, 1),
+  },
+  // Phase 3B agent tuning.
+  agents: {
+    // Characters of generated source code sent to the testing and security agents (keeps prompts within Groq token limits).
+    codeContextChars: intEnv("AGENT_CODE_CONTEXT_CHARS", 14000, 0, 80000),
   },
   bcryptRounds: 12,
   passwordResetTtlMs: 60 * 60 * 1000,

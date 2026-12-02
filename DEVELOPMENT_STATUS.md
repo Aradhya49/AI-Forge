@@ -1,6 +1,45 @@
 # AI-Forge Development Status
 
-Last updated: **Phase 3A delivered** (AI agent foundation + Requirements Analysis Agent). Self-contained; read PROJECT_CONTEXT.md for the vision and API_CONTRACT.md for the API. Earlier phases are preserved below.
+Last updated: **Phase 3B delivered** (specialised agents, artifact management, multi-agent orchestration). Self-contained; read PROJECT_CONTEXT.md for the vision and API_CONTRACT.md for the API. Earlier phases are preserved below.
+
+## Phase 3B: specialised AI agents and multi-agent orchestration
+
+### Implemented
+
+- **Seven agents** on the 3A foundation (`backend/src/services/agents/specialized/`): Planning, Architecture, Code Generation, Testing, Security, Documentation, DevOps. One `ArtifactAgent` class configured per agent (prompt, schema, phase pattern, prerequisites), registered in `registry.js`. All use the real Groq provider through `llm.generateJson` (JSON mode, validation, one repair retry). The default model is now `openai/gpt-oss-120b`; `reasoning_effort` (default `low`) is sent only for gpt-oss models.
+- **Strict output validation** (`schemas.js`, `schema.lib.js`): server-assigned ids (T-001, CMP-001, SEC-001, ...), enum normalisation, reference filtering (unknown requirement ids/file paths dropped, unknown internal references rejected on human edit), task dependency-cycle detection, safe file paths (no absolute, `..`, real `.env`), secret-pattern scan of generated files, per-file and total size limits.
+- **Honesty guarantees enforced by the server, not the model:** tests `execution.status = "not_executed"` with `results: null`; code `not_executed`; DevOps `deployment.status = "not_deployed"`; security findings `verification = "ai_analysis_unverified"`, `scannerResults: null` plus a disclosure; planning estimates carry a disclosure that they are LLM estimates and not ML predictions. A model claiming otherwise is ignored (covered by tests). Generated code is only ever stored and shown as text; the backend never executes it.
+- **Artifact management** (`models/Artifact.js`, `artifact.service.js`): one immutable document per (project, type, version) with unique id, project ownership, type, source agent, phase and cycle, `draft`/`approved`/`superseded`, parent version, content hash, timestamps, `references` (exact upstream versions and the item ids used) and flat item-level `links`. Edits create new draft versions; approval is an explicit human action. Requirements keep their own `RequirementSet` versioning unchanged and are referenced from artifacts.
+- **Orchestrator** (`orchestrator.service.js`, `models/Orchestration.js`): methodology-aware plan per phase, persistent orchestrations with per-step status/errors/timestamps/execution and artifact references, dependency ordering, approval gates (steps blocked until inputs are approved, never auto-approved), resume that re-runs only failed/blocked steps, skip of steps whose inputs are unchanged, one running orchestration per project, unauthorised and duplicate runs rejected. `UP_TO_DATE` fingerprinting also protects manual runs from wasting Groq calls. Failed executions can be retried (`POST .../retry`).
+- **Downloads:** ZIP of generated files (dependency-free store-only writer in `utils/zip.js`) with a manifest, Markdown and JSON for every artifact.
+- **Frontend:** Agent Studio has a project selector, an agent selector (all eight agents plus the orchestrator), phase selection limited to phases that fit, input-artifact approval status, run/regenerate/retry, progress polling, error display, typed viewers for each artifact, file viewer with per-file edit/copy/download, JSON editor, approve, downloads, version history and execution history. The orchestrator panel shows selected agents, readiness, step status, blockers and an artifact overview with "built on outdated input" warnings. SDLC Workspace shows agent shortcuts per phase (with "needs approval" hints) and an Orchestrate shortcut. Dashboard shows real activity and pending approvals for all artifact types and deep-links to the right agent. Existing components and both themes are reused.
+- Requirements agent, versioning, workflow engine and all seven methodology templates are unchanged.
+
+### Verification actually performed (Phase 3B)
+
+Sandbox: Node 22.23.5, no MongoDB server, no Groq access, no Windows.
+
+- `backend`: `npm test` **95 tests: 78 passed, 0 failed, 17 skipped** (the same 17 MongoDB-only tests as before). New: `tests/agents-phase3b.test.js` (HTTP tests of the real app with in-memory storage and a fake test-only LLM) and `tests/phase3b-models.test.js` (Mongoose schema/index checks). They cover authentication and project authorization on every new endpoint, approval prerequisites, phase fit per methodology (Waterfall and Agile examples), each agent's output normalisation, the "model claims are ignored" rules, unsafe path/secret rejection, dependency cycles, schema failure after one repair with nothing saved, failure + retry, UP_TO_DATE with no LLM call, duplicate concurrent execution and orchestration rejection, versioning/edit/approve rules, stale-input detection, ZIP/Markdown/JSON downloads, orchestration run/pause/resume/skip/failure, cross-project isolation and dashboard data. The ZIP writer output was also verified with `unzip -t`.
+- `frontend`: `npx tsc --noEmit` clean; `npx next lint` no warnings or errors; `npx next build` succeeded.
+
+### NOT verified (important)
+
+- **No real Groq call has ever been made** (3A and 3B). Prompt quality, whether `openai/gpt-oss-120b` honours `response_format: json_object` and `reasoning_effort` exactly as assumed, output length versus your Groq plan's tokens-per-minute limit, and real latency are unverified. Large agents (code, tests, docs, DevOps) may hit `LLM_TRUNCATED` or `LLM_RATE_LIMITED`; tune `LLM_MAX_OUTPUT_TOKENS_LARGE` and `AGENT_CODE_CONTEXT_CHARS`.
+- **No real MongoDB.** The new `Artifact`/`Orchestration` collections, the partial unique index `one_running_orchestration_per_project`, aggregation pipelines (`latestPerType`, `approvedPerType`, `latestForProjects`) and Mongoose casting of orchestration step updates have only been checked structurally (schema validation) and against an in-memory implementation of the same repository interface.
+- **The new UI was type-checked, linted and built but not exercised in a browser** (no browser smoke test in this phase). Layout, dark/light rendering of the new viewers, polling behaviour and download buttons are unverified.
+- Generated code, tests, Dockerfiles and CI files have never been compiled or run; no scanner was run.
+- Windows commands were not run on Windows.
+
+### Known limitations / decisions
+
+- Ids inside Phase 3B artifacts (T-001, CMP-001, ...) are renumbered on every AI regeneration, so cross-version id stability exists only for human edits. Cross-artifact references are by requirement ids (stable) and by exact artifact version.
+- Only the latest version can be edited or approved; an AI regeneration supersedes older drafts.
+- The orchestrator stops at the first failed step to conserve rate limit; blocked steps do not stop later independent steps. An orchestration is not resumed automatically after approvals: a person clicks "Continue".
+- Agent and orchestration runs are background tasks inside the API process (no queue). A restart mid-run leaves records `running` until the stale window (about 4 min for executions, 30 min for orchestrations) passes.
+- The testing agent requires approved code, so a person must approve generated code before tests are generated.
+- Not implemented by design in this phase: RAG, trained ML models, the traceability graph visualisation, change-impact analysis, consistency monitoring. Extension points: `Artifact.references` and `Artifact.links`, `ctx.knowledge` (RAG), `staleReasons` in `artifact.service.js`.
+
+---
 
 ## Phase 3A: AI agent foundation and Requirements Analysis Agent
 

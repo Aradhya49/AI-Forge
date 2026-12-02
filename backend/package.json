@@ -1,7 +1,7 @@
 {
   "name": "ai-forge-backend",
-  "version": "0.3.0",
-  "description": "AI-Forge backend: Express, MongoDB (Mongoose), JWT auth, projects, SDLC workflow, dashboard, and Phase 3A agent foundation (Groq LLM, Requirements Analysis Agent)",
+  "version": "0.4.0",
+  "description": "AI-Forge backend: Express, MongoDB (Mongoose), JWT auth, projects, SDLC workflow, dashboard, Phase 3A agent foundation (Groq LLM, Requirements Analysis Agent) and Phase 3B specialised agents, artifacts and orchestration and Phase 4 RAG",
   "main": "src/server.js",
   "private": true,
   "engines": {
@@ -10,7 +10,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test \"tests/**/*.test.js\""
+    "test": "node --test \"tests/**/*.test.js\"",
+    "rag:warmup": "node scripts/rag-warmup.js",
+    "rag:evaluate": "node scripts/rag-evaluate.js",
+    "rag:atlas-index": "node scripts/create-atlas-vector-index.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
@@ -21,6 +24,10 @@
     "express-rate-limit": "^7.5.1",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.24.11"
+    "mongoose": "^8.24.11",
+    "@huggingface/transformers": "^4.3.2",
+    "mammoth": "^1.13.0",
+    "multer": "^2.5.0",
+    "pdf-parse": "^1.1.1"
   }
 }

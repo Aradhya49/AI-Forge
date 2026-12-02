@@ -5,6 +5,7 @@ const repos = require("../repositories");
 const { normalizeContent, summarize } = require("./requirements.schema");
 const { buildMessages, PROMPT_VERSION } = require("./requirements.prompts");
 const requirements = require("./requirements.service");
+const { takeTrace } = require("../../rag/agent-integration"); // Phase 4
 
 const AGENT_TYPE = "requirements_analysis";
 // Phases where requirements are produced, across the seven templates:
@@ -90,6 +91,8 @@ class RequirementsAnalysisAgent extends BaseAgent {
       requirementSetId: String(version._id),
       status: version.status, // always "draft": AI output is never auto-approved
       counts: summarize(result.content),
+      // Phase 4: which project knowledge was retrieved and used for this run (null when the knowledge base was not consulted).
+      knowledge: takeTrace(ctx.input),
     };
   }
 }

@@ -68,7 +68,7 @@ export const navGroups: NavGroup[] = [
       item("Knowledge Base", "knowledge-base", BookOpen, "Project-specific documents and decisions that ground the agents.", [
         "Document ingestion and retrieval (RAG)",
         "Persistent project knowledge",
-      ]),
+      ], true), // Phase 4: implemented
     ],
   },
   {

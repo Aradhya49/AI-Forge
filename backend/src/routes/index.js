@@ -39,4 +39,5 @@ const asyncHandler = require('../utils/asyncHandler');
 router.get('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>sendSuccess(res,await workflow.get(req.user,req.params.id))));
 router.post('/projects/:id/workflow', requireAuth, asyncHandler(async(req,res)=>sendSuccess(res,await workflow.mutate(req.user,req.params.id,req.body))));
 router.use(require('./agent.routes'));
+router.use(require('./knowledge.routes')); // Phase 4: knowledge base / RAG
 module.exports = router;

@@ -8,3 +8,5 @@ coverage/
 .DS_Store
 # Python package files
 *.whl
+# Phase 4: local embedding model cache
+.model-cache/

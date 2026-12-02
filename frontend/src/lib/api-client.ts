@@ -2,6 +2,12 @@ import type {
   AgentExecution,
   AgentsResponse,
   ApiResponse,
+  Artifact,
+  ArtifactContent,
+  ArtifactDetail,
+  ArtifactOverviewItem,
+  Orchestration,
+  OrchestratorPlan,
   AuthResponse,
   CreateProjectInput,
   DashboardResponse,
@@ -138,6 +144,24 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 import type { Workflow } from "@/types/workflow";
 
+/** Downloads a generated artifact (authenticated). Returns the file as a Blob plus its suggested name. */
+async function downloadFile(path: string): Promise<{ blob: Blob; filename: string }> {
+  const token = tokenStorage.get();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError("Cannot reach the AI-Forge server.", 0, "NETWORK_ERROR");
+  }
+  if (!response.ok) {
+    let message = `Download failed with status ${response.status}.`;
+    try { message = ((await response.json()) as { error?: { message?: string } }).error?.message ?? message; } catch { /* not JSON */ }
+    throw new ApiError(message, response.status, "DOWNLOAD_FAILED");
+  }
+  const match = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "");
+  return { blob: await response.blob(), filename: match?.[1] ?? "download" };
+}
+
 /** Centralised, typed API surface. Contracts are documented in API_CONTRACT.md. */
 export const api = {
   workflow: {
@@ -155,6 +179,29 @@ export const api = {
       request<{ items: AgentExecution[] }>(`/projects/${encodeURIComponent(projectId)}/agent-executions`, { query: { agentType, limit: 10 } }),
     execution: (projectId: string, executionId: string) =>
       request<AgentExecution>(`/projects/${encodeURIComponent(projectId)}/agent-executions/${encodeURIComponent(executionId)}`),
+    retry: (projectId: string, executionId: string) =>
+      request<AgentExecution>(`/projects/${encodeURIComponent(projectId)}/agent-executions/${encodeURIComponent(executionId)}/retry`, { method: "POST" }),
+  },
+  artifacts: {
+    overview: (projectId: string) => request<{ items: ArtifactOverviewItem[] }>(`/projects/${encodeURIComponent(projectId)}/artifacts`),
+    get: (projectId: string, type: string) => request<ArtifactDetail>(`/projects/${encodeURIComponent(projectId)}/artifacts/${type}`),
+    version: (projectId: string, type: string, version: number) =>
+      request<Artifact>(`/projects/${encodeURIComponent(projectId)}/artifacts/${type}/versions/${version}`),
+    save: (projectId: string, type: string, body: { baseVersion: number; content: ArtifactContent; note?: string }) =>
+      request<Artifact>(`/projects/${encodeURIComponent(projectId)}/artifacts/${type}`, { method: "PUT", body }),
+    approve: (projectId: string, type: string, version: number) =>
+      request<Artifact>(`/projects/${encodeURIComponent(projectId)}/artifacts/${type}/versions/${version}/approve`, { method: "POST" }),
+    download: (projectId: string, type: string, version: number, format?: "zip" | "md" | "json") =>
+      downloadFile(`/projects/${encodeURIComponent(projectId)}/artifacts/${type}/versions/${version}/download${format ? `?format=${format}` : ""}`),
+  },
+  orchestrator: {
+    plan: (projectId: string) => request<OrchestratorPlan>(`/projects/${encodeURIComponent(projectId)}/orchestrator`),
+    start: (projectId: string, body: { phaseId: string; agentTypes?: string[] }) =>
+      request<Orchestration>(`/projects/${encodeURIComponent(projectId)}/orchestrations`, { method: "POST", body }),
+    get: (projectId: string, id: string) => request<Orchestration>(`/projects/${encodeURIComponent(projectId)}/orchestrations/${encodeURIComponent(id)}`),
+    list: (projectId: string) => request<{ items: Orchestration[] }>(`/projects/${encodeURIComponent(projectId)}/orchestrations`),
+    resume: (projectId: string, id: string) =>
+      request<Orchestration>(`/projects/${encodeURIComponent(projectId)}/orchestrations/${encodeURIComponent(id)}/continue`, { method: "POST" }),
   },
   requirements: {
     get: (projectId: string) => request<RequirementsOverview>(`/projects/${encodeURIComponent(projectId)}/requirements`),

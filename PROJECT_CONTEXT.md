@@ -60,7 +60,8 @@ Dashboard, Projects, SDLC Workspace, AI Agent Studio, Knowledge Base, Artifact T
 - **Phase 2A (code delivered):** `backend/` Express + MongoDB: JWT auth, projects CRUD, dashboard endpoint, security middleware. Verified offline only; not yet run against a real MongoDB or the real frontend (see DEVELOPMENT_STATUS.md).
 - **Phase 2B (present in the code):** projects UI, adaptive SDLC methodology engine (7 templates, phase dependencies, human approval gates, repeatable cycles, workflow history) in `backend/src/services/workflow.*` and `frontend/src/components/workspace`.
 - **Phase 3A (code delivered):** AI agent foundation and the Requirements Analysis Agent: Groq LLM service, persistent agent executions, versioned requirements artifacts with human review/approval, functional AI Agent Studio, dashboard activity/approvals. Verified with mocked-LLM automated tests and a browser smoke test against in-memory storage only; **never run against real Groq or real MongoDB** (see DEVELOPMENT_STATUS.md).
-- Later phases (not started): remaining agents, adaptive SDLC methodology engine, FastAPI AI service, agents (LangGraph), RAG (Atlas Vector Search), versioned artifact graph, change impact, drift/consistency detection, ML estimation and defect prediction, testing/security/DevOps/release readiness, research evaluation.
+- **Phase 3B (code delivered):** the seven specialised agents (Planning, Architecture, Code Generation, Testing, Security, Documentation, DevOps), a versioned generic artifact model, a multi-agent orchestrator, file viewer/downloads and the extended Agent Studio, SDLC Workspace and dashboard. Verified with fake-LLM automated tests and a production build; **never run against real Groq, real MongoDB or in a browser** (see DEVELOPMENT_STATUS.md). Default model: `openai/gpt-oss-120b` (Llama 3.3 is unavailable).
+- Later phases (not started): RAG, ML estimation/defect prediction, traceability graph, change impact, consistency monitoring, FastAPI AI service, LangGraph, adaptive SDLC methodology engine, FastAPI AI service, agents (LangGraph), RAG (Atlas Vector Search), versioned artifact graph, change impact, drift/consistency detection, ML estimation and defect prediction, testing/security/DevOps/release readiness, research evaluation.
 
 ## Repository layout
 
@@ -92,6 +93,15 @@ All under `backend/src/services/`:
 - Collections: `agentexecutions`, `requirementsets` (immutable versions; stable item ids such as FR-001 that are never reused; `contentHash`, `parentVersion`, `executionId` for traceability and later change-impact analysis).
 - Rule: **AI output is always created as `draft`; only an explicit human approval makes it `approved`.**
 - To add an agent: subclass `BaseAgent`, register it, add its artifact collection/service, reuse the execution endpoints (`agentType`).
+
+## Agent and artifact architecture (Phase 3B): extend, do not rewrite
+
+- `agents/specialized/artifact-agent.js`: one class for all seven agents; each is a config in `agents.js` (type, label, `artifactType`, `phasePattern` over the phase names of all seven methodology templates, `required`/`requireAnyOf`/`optional` upstream types, schema, prompt). To add an agent: add a config, a schema in `schemas.js`, a prompt in `prompts.js`, an artifact type in `models/Artifact.js`.
+- `agents/specialized/schemas.js` + `schema.lib.js`: validation/normalisation of untrusted model output and human edits; server-controlled honesty fields (`not_executed`, `not_deployed`, `ai_analysis_unverified`, estimate disclosure) are recomputed here.
+- `models/Artifact.js` / `artifact.service.js`: immutable versions per (project, type), `draft`/`approved`/`superseded`, `references` (exact upstream versions + item ids used), `links` (item-level trace links), `inputFingerprint`. Requirements stay in `RequirementSet` and are referenced (`kind: "requirements"`). This is the substrate for future traceability, change impact and consistency work.
+- `agents/specialized/orchestrator.service.js` + `models/Orchestration.js`: methodology/phase-aware agent selection, dependency order, approval gates, resume, skip when up to date, one running orchestration per project. Only APPROVED artifacts are agent input; nothing is ever auto-approved.
+- `agent-execution.service.js` is still the single place for authorization, workflow checks, duplicate prevention and execution records; it now also resolves approved upstream, refuses identical re-runs (`UP_TO_DATE`) and supports retry.
+- Generated code is data. The backend never executes it.
 
 ## Working rules for all phases
 

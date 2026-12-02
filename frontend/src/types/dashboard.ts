@@ -1,7 +1,8 @@
 import type { Project, ProjectStatus, SdlcMethodology } from "./project";
 
 export type ApprovalKind =
-  "Requirements" | "Architecture" | "Test plan" | "Release";
+  | "Requirements" | "Architecture" | "Test plan" | "Release"
+  | "Project plan" | "Generated source code" | "Test suite" | "Security analysis" | "Documentation" | "DevOps configuration";
 
 export interface PendingApproval {
   id: string;
@@ -12,6 +13,8 @@ export interface PendingApproval {
   requestedAtLabel: string;
   /** Present for items backed by a project artifact (Phase 3A). */
   projectId?: string;
+  /** Which agent produced the artifact (used to deep-link into the Agent Studio). */
+  agentType?: string;
 }
 
 export type AgentRunStatus = "running" | "completed" | "waiting" | "failed";

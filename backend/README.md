@@ -224,3 +224,14 @@ npm test
 ## Extending
 
 New feature collections (requirements, tasks, artifacts, ...) should follow the same pattern: a Mongoose model referencing `projectId`, a service enforcing access via `project.service.js` (`loadReadable`/`loadManageable`), a controller, and a route in `routes/index.js`. Document the endpoints in `API_CONTRACT.md`.
+
+
+## Phase 3B: specialised agents, artifacts, orchestration
+
+New optional variables (see `.env.example`): `LLM_MAX_OUTPUT_TOKENS_LARGE`, `AGENT_CODE_CONTEXT_CHARS`, `GROQ_REASONING_EFFORT`. The default model is `openai/gpt-oss-120b`.
+
+New collections (created automatically by Mongoose on first use): `artifacts`, `orchestrations`. Existing collections are unchanged; `agentexecutions` gains optional fields.
+
+Manual check (PowerShell, backend running, token in `$token`, project id in `$pid`): approve requirements in the UI first, then
+`Invoke-RestMethod -Headers @{Authorization="Bearer $token"} http://localhost:5000/api/projects/$pid/orchestrator | ConvertTo-Json -Depth 8`
+shows which agents are ready for each phase. Endpoints are listed in `../API_CONTRACT.md`.

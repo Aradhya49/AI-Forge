@@ -14,12 +14,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { RequirementsViewer } from "./requirements-viewer";
+import { KnowledgeSourcesPanel } from "./knowledge-sources-panel";
 import { RequirementsEditor } from "./requirements-editor";
+import { ArtifactAgentPanel } from "./artifact-agent-panel";
+import { OrchestratorPanel } from "./orchestrator-panel";
 import { PHASE_STATUS_LABELS, isRequirementsPhase } from "@/lib/requirements-schema";
 import { METHODOLOGY_LABELS, type AgentExecution, type AgentsResponse, type Project, type RequirementSet, type RequirementsContent, type RequirementsOverview } from "@/types";
 import type { Workflow } from "@/types/workflow";
 
 const AGENT_TYPE = "requirements_analysis";
+const ORCHESTRATOR = "orchestrator";
 const POLL_MS = 2000;
 const selectClass = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm";
 const areaClass = "min-h-24 w-full rounded-md border border-input bg-card p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -39,6 +43,9 @@ export function AgentStudioView() {
   const params = useSearchParams();
   const wantedProject = params.get("project");
   const wantedPhase = params.get("phase");
+  const wantedAgent = params.get("agent");
+  const [agentKey, setAgentKey] = useState(wantedAgent || AGENT_TYPE);
+  useEffect(() => { if (wantedAgent) setAgentKey(wantedAgent); }, [wantedAgent]);
 
   const [meta, setMeta] = useState<AgentsResponse | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -217,6 +224,28 @@ export function AgentStudioView() {
       {projects.length === 0 ? (
         <Card><EmptyState icon={Bot} title="No projects yet" description="Create a project and initialize its SDLC workflow before running an agent." action={<Button asChild size="sm"><Link href="/projects">Go to Projects</Link></Button>} /></Card>
       ) : (
+        <>
+        <Card>
+          <CardContent className="grid gap-3 pt-5 sm:grid-cols-2">
+            <label className="block space-y-1 text-sm"><span>Project</span>
+              <select aria-label="Project" className={selectClass} value={projectId} disabled={running} onChange={(e) => setProjectId(e.target.value)}>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.name} — {METHODOLOGY_LABELS[p.methodology]}</option>)}
+              </select>
+            </label>
+            <label className="block space-y-1 text-sm"><span>Agent</span>
+              <select aria-label="Agent" className={selectClass} value={agentKey} disabled={running} onChange={(e) => setAgentKey(e.target.value)}>
+                {(meta?.agents ?? []).map((a) => <option key={a.type} value={a.type}>{a.label}</option>)}
+                <option value={ORCHESTRATOR}>Multi-agent orchestrator</option>
+              </select>
+            </label>
+            {meta?.llm.configured && <p className="text-xs text-muted-foreground sm:col-span-2">Model: {meta.llm.provider} · {meta.llm.model}. All agent output is AI-generated and stays a draft until a person approves it.</p>}
+          </CardContent>
+        </Card>
+        {project && agentKey === ORCHESTRATOR ? (
+          <OrchestratorPanel key={`${project.id}-orch`} project={project} manage={manage} llmReady={llmReady} wantedPhase={wantedPhase} />
+        ) : project && agentKey !== AGENT_TYPE && meta?.agents.some((a) => a.type === agentKey) ? (
+          <ArtifactAgentPanel key={`${project.id}-${agentKey}`} project={project} agent={meta.agents.find((a) => a.type === agentKey)!} manage={manage} llmReady={llmReady} wantedPhase={wantedPhase} />
+        ) : (
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center gap-2">
@@ -226,12 +255,7 @@ export function AgentStudioView() {
             <CardDescription>{meta?.agents.find((a) => a.type === AGENT_TYPE)?.description}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block space-y-1 text-sm"><span>Project</span>
-                <select aria-label="Project" className={selectClass} value={projectId} disabled={running} onChange={(e) => setProjectId(e.target.value)}>
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name} — {METHODOLOGY_LABELS[p.methodology]}</option>)}
-                </select>
-              </label>
+            <div className="grid gap-3">
               <label className="block space-y-1 text-sm"><span>Workflow phase</span>
                 <select aria-label="Workflow phase" className={selectClass} value={phaseId} disabled={running || phases.length === 0} onChange={(e) => setPhaseId(e.target.value)}>
                   {phases.length === 0 && <option value="">No requirements phase</option>}
@@ -282,9 +306,11 @@ export function AgentStudioView() {
             {notice && <Alert variant="success">{notice}</Alert>}
           </CardContent>
         </Card>
+        )}
+        </>
       )}
 
-      {project && workflow && (
+      {agentKey === AGENT_TYPE && project && workflow && (
         <section aria-labelledby="req-heading" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="req-heading" className="text-lg font-semibold">Requirements</h2>
@@ -308,6 +334,7 @@ export function AgentStudioView() {
                 {overview?.approved && shown.status !== "approved" && <span className="text-xs text-muted-foreground">Approved baseline: v{overview.approved.version}</span>}
               </div>
               {shown.note && <p className="text-sm text-muted-foreground">Note: {shown.note}</p>}
+              <KnowledgeSourcesPanel execution={history.find((e) => e.output?.requirementSetVersion === shown.version)} />
               {shown.status === "draft" && (
                 <div className="flex gap-3 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
@@ -334,7 +361,7 @@ export function AgentStudioView() {
         </section>
       )}
 
-      {project && history.length > 0 && (
+      {agentKey === AGENT_TYPE && project && history.length > 0 && (
         <Card>
           <CardHeader><CardTitle>Recent runs</CardTitle><CardDescription>Real execution history for this project.</CardDescription></CardHeader>
           <CardContent className="px-0 pb-0">
