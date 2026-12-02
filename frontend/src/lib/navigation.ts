@@ -51,7 +51,7 @@ export const navGroups: NavGroup[] = [
       item("Projects", "projects", FolderKanban, "Create and manage software projects and their delivery methodology.", [
         "Project creation with SDLC methodology selection",
         "Members, roles and project settings",
-      ]),
+      ], true),
       item("SDLC Workspace", "sdlc-workspace", Workflow, "Methodology-aware phases, tasks and approval gates for a project.", [
         "Agile/Scrum, Waterfall, V-Model, Spiral, Iterative, Incremental and Hybrid workflows",
         "Phase gates and human approvals",

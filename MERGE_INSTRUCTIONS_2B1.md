@@ -1,0 +1,4 @@
+# Phase 2B.1 — Projects UI
+Copy the frontend folder in this patch into the existing project root, merging directories and replacing only src/lib/navigation.ts. Two new files are added. No backend or environment changes, no new dependencies. Archive via Edit > Status > Archived. Search and filters run over fetched accessible projects. Methodology selection is stored but workflow execution is not implemented yet.
+
+With backend running, run `npm run typecheck` and `npm run dev` from frontend (restart existing dev server if needed). Sign in, open Projects, create a project, reload, view, edit, archive, filter, check dashboard, delete test project. Verify another account cannot access it. Build with `npm run build` after stopping dev server. Dependencies unavailable in generation environment; runtime/typecheck not verified there.
