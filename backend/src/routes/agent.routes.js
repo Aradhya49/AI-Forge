@@ -12,6 +12,7 @@ router.get("/projects/:id/agent-executions/:executionId", requireAuth, c.getExec
 
 router.get("/projects/:id/requirements", requireAuth, c.requirementsOverview);
 router.put("/projects/:id/requirements", requireAuth, c.saveRequirements);
+router.get("/projects/:id/requirements/compare", requireAuth, c.compareRequirements);
 router.get("/projects/:id/requirements/versions/:version", requireAuth, c.requirementsVersion);
 router.post("/projects/:id/requirements/versions/:version/approve", requireAuth, c.approveRequirements);
 

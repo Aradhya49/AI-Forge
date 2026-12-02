@@ -36,3 +36,7 @@ Object.assign(module.exports, {
   orchestrationGet: asyncHandler(async (req, res) => sendSuccess(res, await orchestrator.get(req.user, req.params.id, req.params.orchestrationId))),
   orchestrationContinue: asyncHandler(async (req, res) => sendSuccess(res, await orchestrator.resume(req.user, req.params.id, req.params.orchestrationId), 202)),
 });
+
+// ---- Phase 5B.1: requirement version comparison
+const requirementsCompare = require("../services/agents/requirements/requirements.compare");
+module.exports.compareRequirements = asyncHandler(async (req, res) => sendSuccess(res, await requirementsCompare.compare(req.user, req.params.id, req.query)));
