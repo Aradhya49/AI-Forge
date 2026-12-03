@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import type { Project } from "@/types";
+import { SecuritySection } from "@/components/testing/security-section";
 import { errMessage, selectClass } from "@/components/ml/ml-ui";
 
 const label = (s: string) => s.replaceAll("_", " ");
@@ -73,7 +74,7 @@ export function TestingView() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Testing and Security</h1>
-        <p className="text-sm text-muted-foreground">Testing results tied to requirements. The Security section will be added in a later phase.</p>
+        <p className="text-sm text-muted-foreground">Testing results tied to requirements. Security findings are shown below the Testing section.</p>
       </div>
 
       {booting ? <Skeleton className="h-24 w-full" /> : bootError ? (
@@ -171,6 +172,8 @@ export function TestingView() {
               </div>
             )
           ) : null}
+
+          <SecuritySection projectId={projectId} />
         </>
       )}
     </div>
