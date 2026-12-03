@@ -56,7 +56,7 @@ async function llmOnly(project, c, candidates) {
 
 async function graphAssisted(user, project, c) {
   const started = Date.now();
-  const r = await changeImpact.whatIf(user, project._id, { requirementIds: [c.requirementId], changeType: c.changeType, scope: "current" });
+  const r = await changeImpact.whatIf(user, String(project._id), { requirementIds: [c.requirementId], changeType: c.changeType, scope: "current" });
   if (r.notFound.length) return { notFound: true };
   return { predicted: r.affectedArtifacts.map((a) => a.entityKey), latencyMs: Date.now() - started, usedLlm: false, severity: r.summary.severity };
 }

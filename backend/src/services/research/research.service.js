@@ -78,7 +78,7 @@ const LIMITATIONS = [
 
 async function summary(user, projectId) {
   const project = await loadReadable(projectId, user);
-  const ml = (await mlReports.results(user, project._id)).items;
+  const ml = (await mlReports.results(user, String(project._id))).items;
   const docs = await repo.listByProject(project._id, 100);
   const by = (type) => docs.filter((d) => d.type === type);
   const section = (type) => {
@@ -115,8 +115,8 @@ function flatten(prefix, obj, out) {
 async function exportAll(user, projectId, format = "json") {
   if (!["json", "csv"].includes(format)) throw ApiError.validation({ format: ["format must be json or csv"] });
   const project = await loadReadable(projectId, user);
-  const s = await summary(user, project._id);
-  const ml = (await mlReports.results(user, project._id)).items;
+  const s = await summary(user, String(project._id));
+  const ml = (await mlReports.results(user, String(project._id))).items;
   const docs = (await repo.listByProject(project._id, 100)).reverse().map((d) => dto(d));
   if (format === "json") return { format, filename: `research-${project._id}.json`, contentType: "application/json", body: JSON.stringify({ exportedAt: new Date().toISOString(), summary: s, mlExperiments: ml, experiments: docs }, null, 2) };
   const rows = [];
