@@ -44,4 +44,5 @@ router.use(require('./traceability.routes')); // Phase 5A: traceability graph / 
 router.use(require("./ml.routes")); // Phase 6B: ML Intelligence
 router.use(require("./testing.routes")); // Phase 7A.1: software testing view
 router.use(require("./security.routes")); // Phase 7B.1: security analysis view
+router.use(require("./research.routes")); // Phase 9A: research evaluation
 module.exports = router;

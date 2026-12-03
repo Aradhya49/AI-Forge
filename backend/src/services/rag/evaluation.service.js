@@ -166,4 +166,4 @@ async function status(user, projectId) {
   };
 }
 
-module.exports = { run, list, get, status, computeMetrics };
+module.exports = { run, list, get, status, computeMetrics, generate, SYSTEM_BASE, SYSTEM_RAG };
