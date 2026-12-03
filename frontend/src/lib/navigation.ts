@@ -100,7 +100,7 @@ export const navGroups: NavGroup[] = [
       item("Testing and Security", "testing-security", ShieldCheck, "Automated testing and security results tied to requirements and code.", [
         "Test generation and execution results",
         "Security scanning findings",
-      ]),
+      ], true), // Phase 7A.2: Testing section implemented; Security pending
       item("DevOps and Release Readiness", "devops-release", Rocket, "CI/CD status and evidence-based release readiness.", [
         "CI/CD pipeline status",
         "Evidence-based release readiness assessment",
