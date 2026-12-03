@@ -42,4 +42,5 @@ router.use(require('./agent.routes'));
 router.use(require('./knowledge.routes')); // Phase 4: knowledge base / RAG
 router.use(require('./traceability.routes')); // Phase 5A: traceability graph / impact analysis
 router.use(require("./ml.routes")); // Phase 6B: ML Intelligence
+router.use(require("./testing.routes")); // Phase 7A.1: software testing view
 module.exports = router;
