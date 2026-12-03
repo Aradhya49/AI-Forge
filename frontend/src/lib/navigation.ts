@@ -113,7 +113,7 @@ export const navGroups: NavGroup[] = [
       item("Research Evaluation", "research-evaluation", FlaskConical, "Comparative experiments and evaluation of the platform.", [
         "Methodology-aware vs. baseline orchestration experiments",
         "Evaluation reports",
-      ]),
+      ], true), // Phase 9B: implemented
       item("Settings", "settings", Settings, "Account, workspace and integration settings.", [
         "Profile and preferences",
         "Workspace and integration configuration",
